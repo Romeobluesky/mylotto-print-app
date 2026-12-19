@@ -12,6 +12,7 @@ import type {
   WinspotGenerateResult,
   WinspotResult,
   WinspotStatus,
+  WinspotPickRequest,
 } from '@shared/index';
 
 const api: ApiBridge = {
@@ -55,6 +56,8 @@ const api: ApiBridge = {
     ipcRenderer.invoke('winspot:get', path) as Promise<WinspotResult<T>>,
   winspotGenerate: (req: WinspotGenerateRequest) =>
     ipcRenderer.invoke('winspot:generate', req) as Promise<WinspotResult<WinspotGenerateResult>>,
+  winspotRecordPicks: (req: WinspotPickRequest) =>
+    ipcRenderer.invoke('winspot:record-picks', req) as Promise<WinspotResult<{ id: number; inning: number }>>,
   aiChat: (requestId: string, message: string, conversationId: string | null) =>
     ipcRenderer.invoke('ai:chat', requestId, message, conversationId) as Promise<void>,
   aiCancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId) as Promise<void>,
@@ -66,8 +69,15 @@ const api: ApiBridge = {
       ipcRenderer.removeListener('ai:event', handler);
     };
   },
-  addToPrintList: (groups: number[][]) =>
-    ipcRenderer.invoke('manual-input:submit', groups) as Promise<void>,
+  addToPrintList: (groups: number[][]) => ipcRenderer.invoke('print-list:add', groups) as Promise<void>,
+  onPrintListAdd: (callback: (groups: number[][]) => void) => {
+    const handler = (_event: IpcRendererEvent, groups: number[][]) => callback(groups);
+    ipcRenderer.on('print-list:added', handler);
+    return () => {
+      ipcRenderer.removeListener('print-list:added', handler);
+    };
+  },
+  copyText: (text: string) => ipcRenderer.invoke('clipboard:write', text) as Promise<void>,
 };
 
 contextBridge.exposeInMainWorld('api', api);

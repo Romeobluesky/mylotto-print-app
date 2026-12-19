@@ -26,6 +26,7 @@ export function MainWindow() {
     allSelected,
     replaceAll,
     prependManual,
+    addMany,
     toggle,
     setSelected,
     selectAll,
@@ -47,6 +48,15 @@ export function MainWindow() {
     });
     return off;
   }, [prependManual]);
+
+  useEffect(() => {
+    const off = ipc.onPrintListAdd((groups) => {
+      if (!groups || groups.length === 0) return;
+      addMany(groups, 'ai');
+      setStatus(`WinSpot AI 조합 ${groups.length}건 추가 (${Math.ceil(groups.length / 5)}개 그룹)`);
+    });
+    return off;
+  }, [addMany]);
 
   async function handleOpenFile() {
     const res = await ipc.openFile();

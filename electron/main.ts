@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import { basename, extname, join } from 'node:path';
 import type { AppSettings, OpenFileResult, PrintPayload, TestPrintPayload } from '@shared/index';
 import { parseLottoFile } from './services/file-parser';
@@ -262,6 +262,17 @@ function registerIpc() {
     }
   });
 
+  // WinSpot 분석 창 → 메인 창 인쇄 목록 (수동 입력과 달리 5개씩 번호 그룹으로 들어간다)
+  ipcMain.handle('print-list:add', async (_event, groups: number[][]) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('print-list:added', groups);
+    }
+  });
+
+  ipcMain.handle('clipboard:write', async (_event, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text);
+  });
+
   ipcMain.handle('briefing:open', async () => {
     createBriefingWindow();
   });
@@ -285,6 +296,11 @@ function registerIpc() {
   ipcMain.handle('winspot:generate', async (_event, req: unknown) => {
     if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
     return apiPost('/api/app/combinations/generate', req);
+  });
+
+  ipcMain.handle('winspot:record-picks', async (_event, req: unknown) => {
+    if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
+    return apiPost('/api/app/review/picks', req);
   });
 
   ipcMain.handle('ai:chat', async (event, requestId: unknown, message: unknown, conversationId: unknown) => {

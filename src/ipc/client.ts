@@ -11,6 +11,7 @@ import type {
   WinspotGenerateResult,
   WinspotResult,
   WinspotStatus,
+  WinspotPickRequest,
 } from '@shared/index';
 
 function bridge(): ApiBridge {
@@ -44,10 +45,14 @@ export const ipc = {
   winspotGet: <T,>(path: string): Promise<WinspotResult<T>> => bridge().winspotGet<T>(path),
   winspotGenerate: (req: WinspotGenerateRequest): Promise<WinspotResult<WinspotGenerateResult>> =>
     bridge().winspotGenerate(req),
+  winspotRecordPicks: (req: WinspotPickRequest): Promise<WinspotResult<{ id: number; inning: number }>> =>
+    bridge().winspotRecordPicks(req),
   aiChat: (requestId: string, message: string, conversationId: string | null): Promise<void> =>
     bridge().aiChat(requestId, message, conversationId),
   aiCancel: (requestId: string): Promise<void> => bridge().aiCancel(requestId),
   onAiEvent: (cb: (requestId: string, event: WinspotAiEvent) => void): (() => void) =>
     bridge().onAiEvent(cb),
   addToPrintList: (groups: number[][]): Promise<void> => bridge().addToPrintList(groups),
+  onPrintListAdd: (cb: (groups: number[][]) => void): (() => void) => bridge().onPrintListAdd(cb),
+  copyText: (text: string): Promise<void> => bridge().copyText(text),
 };

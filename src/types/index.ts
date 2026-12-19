@@ -109,12 +109,17 @@ export interface ApiBridge {
   winspotLogout: () => Promise<WinspotStatus>;
   winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
   winspotGenerate: (req: WinspotGenerateRequest) => Promise<WinspotResult<WinspotGenerateResult>>;
+  /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
+  winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
   /** AI 대화 한 턴 시작. 이벤트는 onAiEvent 로 requestId 와 함께 온다 */
   aiChat: (requestId: string, message: string, conversationId: string | null) => Promise<void>;
   aiCancel: (requestId: string) => Promise<void>;
   onAiEvent: (callback: (requestId: string, event: WinspotAiEvent) => void) => () => void;
   /** 메인 창 인쇄 목록에 조합 추가 */
   addToPrintList: (groups: number[][]) => Promise<void>;
+  /** 메인 창: 분석 창에서 보낸 조합 수신 */
+  onPrintListAdd: (callback: (groups: number[][]) => void) => () => void;
+  copyText: (text: string) => Promise<void>;
 }
 
 declare global {
@@ -202,6 +207,7 @@ export interface WinspotOddEven {
 /* ── WinSpot AI ── */
 
 export interface WinspotProposedNumbers {
+  inning?: number;
   numbers: number[];
   reasons: { num: number; reason: string }[];
   replaced: { removed: number; added: number; reason: string }[];
@@ -250,4 +256,55 @@ export interface WinspotGenerateRequest {
   positionRules?: PositionRule[];
   sumMin?: number;
   sumMax?: number;
+}
+
+/* ── WinSpot 복기 (3단계) ── */
+
+export interface WinspotPickRequest {
+  inning: number | null;
+  label: string | null;
+  pool: number[];
+  combos: number[][];
+}
+
+export interface WinspotReviewCombo {
+  numbers: number[];
+  match: number | null;
+  bonusMatch: boolean | null;
+  rank: number | null;
+}
+
+export interface WinspotReviewRound {
+  inning: number;
+  drawn: { numbers: number[]; bonus: number | null; date: string | null } | null;
+  ai: {
+    label: string | null;
+    createdAt: string;
+    proposalCount: number;
+    numbers: number[];
+    hits: number[] | null;
+    hitCount: number | null;
+    expected: number;
+    base: { numbers: number[]; hits: number[] | null; hitCount: number | null } | null;
+  } | null;
+  picks: {
+    id: number;
+    label: string | null;
+    createdAt: string;
+    pool: number[];
+    poolHits: number[] | null;
+    poolHitCount: number | null;
+    combos: WinspotReviewCombo[];
+  }[];
+}
+
+export interface WinspotReview {
+  latestNo: number;
+  nextNo: number;
+  summary: {
+    drawnInnings: number;
+    ai: { innings: number; avgSize: number | null; avgHits: number | null; avgExpected: number | null; avgBaseHits: number | null } | null;
+    picks: { combos: number; avgMatch: number | null; expectedMatch: number; prizes: Record<string, number> } | null;
+  };
+  rounds: WinspotReviewRound[];
 }

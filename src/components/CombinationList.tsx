@@ -64,11 +64,13 @@ function Row({ item, rowIdx, checked, isHighlighted, onToggle }: RowProps) {
 
 interface BadgeProps {
   label: string;
+  /** AI 분석 창에서 넣은 그룹 */
+  ai?: boolean;
   isHighlighted: boolean;
   onClick: () => void;
 }
 
-function Badge({ label, isHighlighted, onClick }: BadgeProps) {
+function Badge({ label, ai, isHighlighted, onClick }: BadgeProps) {
   return (
     <button
       type="button"
@@ -81,9 +83,12 @@ function Badge({ label, isHighlighted, onClick }: BadgeProps) {
       )}
       aria-label={`group-${label}-highlight`}
       aria-pressed={isHighlighted}
-      title={`그룹 ${label} 하이라이트 토글`}
+      title={`그룹 ${label}${ai ? ' (WinSpot AI 조합)' : ''} 하이라이트 토글`}
     >
-      {label}
+      <span className="flex flex-col items-center leading-none">
+        {label}
+        {ai && <span className="mt-0.5 text-[8px] font-bold text-indigo-500">AI</span>}
+      </span>
     </button>
   );
 }
@@ -107,8 +112,16 @@ export function CombinationList({ items, selectedIds, onToggle, onSetSelected }:
   };
 
   const manualItems = items.filter((it) => it.source === 'manual');
-  const fileItems = items.filter((it) => it.source === 'file');
-  const fileGroups = chunk(fileItems, GROUP_SIZE);
+  const fileItems = items.filter((it) => it.source !== 'manual');
+  // 묶음(파일 한 번, AI 추가 한 번)마다 5개씩 새 그룹을 만들고, 그룹 번호는 이어서 붙인다
+  const fileGroups: CombinationItem[][] = [];
+  for (let i = 0; i < fileItems.length; ) {
+    let j = i;
+    while (j < fileItems.length && fileItems[j].batch === fileItems[i].batch) j++;
+    fileGroups.push(...chunk(fileItems.slice(i, j), GROUP_SIZE));
+    i = j;
+  }
+  const groupStart = fileGroups.map((_, g) => fileGroups.slice(0, g).reduce((n, gr) => n + gr.length, 0));
   const fileBaseIdx = manualItems.length;
 
   return (
@@ -154,7 +167,7 @@ export function CombinationList({ items, selectedIds, onToggle, onSetSelected }:
                 <li key={key} className="flex items-stretch">
                   <div className="min-w-0 flex-1 divide-y">
                     {group.map((it, subIdx) => {
-                      const rowIdx = fileBaseIdx + groupIdx * GROUP_SIZE + subIdx;
+                      const rowIdx = fileBaseIdx + groupStart[groupIdx] + subIdx;
                       return (
                         <Row
                           key={it.id}
@@ -169,6 +182,7 @@ export function CombinationList({ items, selectedIds, onToggle, onSetSelected }:
                   </div>
                   <Badge
                     label={groupNum.toString()}
+                    ai={group[0]?.source === 'ai'}
                     isHighlighted={isHighlighted}
                     onClick={() =>
                       toggleHighlight(

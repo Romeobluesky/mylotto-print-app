@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Loader2, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
+import { Check, ClipboardCopy, Copy, Loader2, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
 import type {
   PositionRule,
   WinspotAiEvent,
@@ -194,10 +194,12 @@ function IndicatorPicker({
 }
 
 export function AiAssistant({
+  inning,
   oddeven,
   hotcool,
   special,
 }: {
+  inning: number | null;
   oddeven: WinspotOddEven | null;
   hotcool: WinspotHotCool | null;
   special: WinspotSpecial | null;
@@ -334,10 +336,40 @@ export function AiAssistant({
     const groups = result.combinations.filter((_, i) => checked.has(i)).map((c) => c.numbers);
     if (groups.length === 0) return;
     await ipc.addToPrintList(groups);
-    setAddedMsg(`${groups.length}개 조합을 인쇄 목록에 추가했습니다.`);
+    // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
+    const rec = await ipc.winspotRecordPicks({ inning, label: pickNote || null, pool, combos: groups });
+    setAddedMsg(
+      `${groups.length}개 조합을 인쇄 목록에 추가했습니다.` +
+        (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
+    );
   };
 
   const busy = !!activeRequest;
+
+  /* ── 클립보드 ── */
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copy = async (key: string, text: string) => {
+    if (!text.trim()) return;
+    await ipc.copyText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1500);
+  };
+  const conversationText = () =>
+    messages
+      .filter((m) => m.text.trim())
+      .map((m) => `${m.role === 'user' ? '[나]' : '[AI]'}\n${m.text.trim()}`)
+      .join('\n\n');
+  const CopyButton = ({ k, text, label }: { k: string; text: string; label?: string }) => (
+    <button
+      type="button"
+      onClick={() => void copy(k, text)}
+      className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+      title="클립보드에 복사"
+    >
+      {copiedKey === k ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+      {copiedKey === k ? '복사됨' : (label ?? '복사')}
+    </button>
+  );
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[1fr_360px]">
@@ -368,8 +400,13 @@ export function AiAssistant({
           )}
           {messages.map((m) =>
             m.role === 'user' ? (
-              <div key={m.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-lg bg-indigo-600 px-3 py-2 text-[13px] text-white">{m.text}</div>
+              <div key={m.id} className="group flex items-end justify-end gap-1">
+                <span className="opacity-0 transition-opacity group-hover:opacity-100">
+                  <CopyButton k={m.id} text={m.text} />
+                </span>
+                <div className="max-w-[80%] select-text whitespace-pre-wrap rounded-lg bg-indigo-600 px-3 py-2 text-[13px] text-white">
+                  {m.text}
+                </div>
               </div>
             ) : (
               <div key={m.id} className="max-w-[92%] space-y-1.5">
@@ -384,7 +421,7 @@ export function AiAssistant({
                   </div>
                 )}
                 {m.text && (
-                  <div className="rounded-lg border bg-background px-3 py-2">
+                  <div className="select-text rounded-lg border bg-background px-3 py-2">
                     <RichText text={m.text} />
                   </div>
                 )}
@@ -395,11 +432,16 @@ export function AiAssistant({
                   </div>
                 )}
                 {m.error && <p className="text-xs text-destructive">{m.error}</p>}
-                {m.usage && (
-                  <p className="text-[10px] text-muted-foreground">
-                    토큰 입력 {m.usage.inputTokens.toLocaleString()} · 캐시 {m.usage.cacheReadTokens.toLocaleString()} · 출력{' '}
-                    {m.usage.outputTokens.toLocaleString()}
-                  </p>
+                {(m.usage || (!m.pending && m.text)) && (
+                  <div className="flex items-center gap-2">
+                    {!m.pending && m.text && <CopyButton k={m.id} text={m.text} />}
+                    {m.usage && (
+                      <span className="text-[10px] text-muted-foreground">
+                        토큰 입력 {m.usage.inputTokens.toLocaleString()} · 캐시 {m.usage.cacheReadTokens.toLocaleString()} · 출력{' '}
+                        {m.usage.outputTokens.toLocaleString()}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             ),
@@ -441,6 +483,18 @@ export function AiAssistant({
             <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={newConversation}>
               새 대화
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-1.5 text-[11px]"
+              onClick={() => void copy('__all', conversationText())}
+              disabled={messages.every((m) => !m.text.trim())}
+              title="대화 전체를 클립보드에 복사"
+            >
+              {copiedKey === '__all' ? <Check className="h-3 w-3 text-emerald-600" /> : <ClipboardCopy className="h-3 w-3" />}
+              {copiedKey === '__all' ? '복사됨' : '대화 복사'}
+            </Button>
           </div>
         </form>
       </div>
@@ -451,6 +505,11 @@ export function AiAssistant({
           <h3 className="text-sm font-bold">번호판</h3>
           <span className="text-[11px] text-muted-foreground">
             풀 {pool.length}개{fixed.length ? ` · 고정 ${fixed.length}` : ''}
+            {pool.length > 0 && (
+              <span className="ml-1">
+                <CopyButton k="__pool" text={pool.join(', ')} label="번호 복사" />
+              </span>
+            )}
           </span>
         </div>
         <IndicatorPicker
@@ -551,6 +610,18 @@ export function AiAssistant({
               <h3 className="text-sm font-bold">생성 결과</h3>
               <span className="text-[11px] text-muted-foreground">
                 {result.totalCombinations.toLocaleString()}개 중 {result.passedCount.toLocaleString()}개 통과
+                {checked.size > 0 && (
+                  <span className="ml-1">
+                    <CopyButton
+                      k="__combos"
+                      text={result.combinations
+                        .filter((_, i) => checked.has(i))
+                        .map((c) => c.numbers.join(','))
+                        .join('\n')}
+                      label={`조합 복사 (${checked.size})`}
+                    />
+                  </span>
+                )}
               </span>
             </div>
             {result.combinations.length === 0 ? (

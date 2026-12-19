@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ipc } from '@/ipc/client';
 import { AiAssistant } from './AiAssistant';
+import { ReviewView } from './ReviewView';
 import { cn } from '@/lib/utils';
 
 /**
@@ -360,7 +361,7 @@ export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<'briefing' | 'ai'>('briefing');
+  const [tab, setTab] = useState<'briefing' | 'ai' | 'review'>('briefing');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -415,6 +416,7 @@ export function BriefingView() {
             [
               ['briefing', '주력 지표 브리핑'],
               ['ai', 'AI 분석 비서'],
+              ['review', '복기'],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -446,11 +448,18 @@ export function BriefingView() {
       {/* AI 탭은 탭을 바꿔도 대화가 유지되도록 숨기기만 한다 */}
       <div className={cn('min-h-0 flex-1', tab !== 'ai' && 'hidden')}>
         <AiAssistant
+          inning={data?.draws.data?.nextNo ?? null}
           oddeven={data?.oddeven.data ?? null}
           hotcool={data?.hotcool.data ?? null}
           special={data?.special.data ?? null}
         />
       </div>
+
+      {tab === 'review' && (
+        <div className="min-h-0 flex-1 overflow-auto p-5">
+          <ReviewView />
+        </div>
+      )}
 
       <main className={cn('flex-1 overflow-auto p-5', tab !== 'briefing' && 'hidden')}>
         {!data ? (
