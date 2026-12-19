@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ipc } from '@/ipc/client';
+import { AiAssistant } from './AiAssistant';
 import { cn } from '@/lib/utils';
 
 /**
@@ -359,6 +360,7 @@ export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<'briefing' | 'ai'>('briefing');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -370,9 +372,13 @@ export function BriefingView() {
     ]);
     setLoading(false);
     if ([draws, hotcool, special, oddeven].some((r) => !r.ok && r.needLogin)) {
-      setStatus(await ipc.winspotStatus());
-      setData(null);
-      return;
+      const next = await ipc.winspotStatus();
+      if (!next.loggedIn) {
+        // 로그인이 풀렸으면 로그인 화면으로
+        setStatus(next);
+        setData(null);
+        return;
+      }
     }
     setData({
       draws: toSection(draws),
@@ -404,7 +410,26 @@ export function BriefingView() {
     <div className="flex h-screen flex-col bg-muted/30">
       <header className="flex items-center gap-3 border-b bg-background px-5 py-3">
         <h1 className="text-base font-bold">WinSpot 분석{nextNo ? ` · ${nextNo}회` : ''}</h1>
-        <span className="text-xs text-muted-foreground">주력 지표 브리핑</span>
+        <nav className="flex gap-1">
+          {(
+            [
+              ['briefing', '주력 지표 브리핑'],
+              ['ai', 'AI 분석 비서'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={cn(
+                'rounded px-2.5 py-1 text-xs font-medium',
+                tab === k ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:bg-muted',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="ml-auto flex items-center gap-2">
           {status.userName && <span className="text-xs text-muted-foreground">{status.userName}님</span>}
           <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => void load()} disabled={loading}>
@@ -418,7 +443,16 @@ export function BriefingView() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-auto p-5">
+      {/* AI 탭은 탭을 바꿔도 대화가 유지되도록 숨기기만 한다 */}
+      <div className={cn('min-h-0 flex-1', tab !== 'ai' && 'hidden')}>
+        <AiAssistant
+          oddeven={data?.oddeven.data ?? null}
+          hotcool={data?.hotcool.data ?? null}
+          special={data?.special.data ?? null}
+        />
+      </div>
+
+      <main className={cn('flex-1 overflow-auto p-5', tab !== 'briefing' && 'hidden')}>
         {!data ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />

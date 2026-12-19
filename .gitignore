@@ -14,3 +14,7 @@ dist/
 # TypeScript incremental build cache
 *.tsbuildinfo
 
+
+# 비밀 값
+.env
+.env.*

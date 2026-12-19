@@ -4,7 +4,7 @@ import type { AppSettings, OpenFileResult, PrintPayload, TestPrintPayload } from
 import { parseLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
-import { apiGet, getStatus, login, logout } from './services/winspot';
+import { aiChatStream, apiGet, apiPost, getStatus, login, logout } from './services/winspot';
 
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
@@ -281,7 +281,38 @@ function registerIpc() {
     if (typeof path !== 'string') return { ok: false, error: '허용되지 않은 요청입니다.' };
     return apiGet(path);
   });
+
+  ipcMain.handle('winspot:generate', async (_event, req: unknown) => {
+    if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
+    return apiPost('/api/app/combinations/generate', req);
+  });
+
+  ipcMain.handle('ai:chat', async (event, requestId: unknown, message: unknown, conversationId: unknown) => {
+    if (typeof requestId !== 'string' || typeof message !== 'string') return;
+    const sender = event.sender;
+    const controller = new AbortController();
+    aiRequests.set(requestId, controller);
+    const send = (ev: unknown) => {
+      if (!sender.isDestroyed()) sender.send('ai:event', requestId, ev);
+    };
+    sender.once('destroyed', () => controller.abort());
+    try {
+      await aiChatStream(
+        { message, conversationId: typeof conversationId === 'string' ? conversationId : null },
+        send,
+        controller.signal,
+      );
+    } finally {
+      aiRequests.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('ai:cancel', async (_event, requestId: unknown) => {
+    if (typeof requestId === 'string') aiRequests.get(requestId)?.abort();
+  });
 }
+
+const aiRequests = new Map<string, AbortController>();
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 

@@ -7,6 +7,9 @@ import type {
   PrintResult,
   PrinterInfo,
   TestPrintPayload,
+  WinspotAiEvent,
+  WinspotGenerateRequest,
+  WinspotGenerateResult,
   WinspotResult,
   WinspotStatus,
 } from '@shared/index';
@@ -50,6 +53,21 @@ const api: ApiBridge = {
   winspotLogout: () => ipcRenderer.invoke('winspot:logout') as Promise<WinspotStatus>,
   winspotGet: <T,>(path: string) =>
     ipcRenderer.invoke('winspot:get', path) as Promise<WinspotResult<T>>,
+  winspotGenerate: (req: WinspotGenerateRequest) =>
+    ipcRenderer.invoke('winspot:generate', req) as Promise<WinspotResult<WinspotGenerateResult>>,
+  aiChat: (requestId: string, message: string, conversationId: string | null) =>
+    ipcRenderer.invoke('ai:chat', requestId, message, conversationId) as Promise<void>,
+  aiCancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId) as Promise<void>,
+  onAiEvent: (callback: (requestId: string, event: WinspotAiEvent) => void) => {
+    const handler = (_event: IpcRendererEvent, requestId: string, ev: WinspotAiEvent) =>
+      callback(requestId, ev);
+    ipcRenderer.on('ai:event', handler);
+    return () => {
+      ipcRenderer.removeListener('ai:event', handler);
+    };
+  },
+  addToPrintList: (groups: number[][]) =>
+    ipcRenderer.invoke('manual-input:submit', groups) as Promise<void>,
 };
 
 contextBridge.exposeInMainWorld('api', api);

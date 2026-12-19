@@ -28,7 +28,6 @@ const store = new Store<WinspotStoreShape>({
 
 let accessToken: string | null = null;
 let accessExpiresAt = 0;
-let refreshing: Promise<boolean> | null = null;
 /** 복호화한 refresh 토큰 캐시 (safeStorage 를 못 쓰면 이번 실행 동안만 여기에만 보관) */
 let memoryRefreshToken: string | null = null;
 
@@ -138,29 +137,48 @@ function networkError(e: unknown): string {
   return 'WinSpot 서버에 연결할 수 없습니다. 인터넷 연결과 서버 주소를 확인해 주세요.';
 }
 
-/** refresh 토큰으로 access 재발급. 동시에 여러 요청이 와도 한 번만 수행 */
-async function refreshAccess(): Promise<boolean> {
-  if (refreshing) return refreshing;
-  refreshing = (async () => {
+/**
+ * refresh 토큰으로 access 재발급. 동시에 여러 요청이 와도 한 번만 수행.
+ * - ok: 재발급 성공
+ * - login: 다시 로그인해야 함 (토큰 없음·만료·무효)
+ * - network: 서버에 닿지 못함 (로그인은 그대로 유지)
+ */
+type RefreshResult = 'ok' | 'login' | 'network';
+let refreshingResult: Promise<RefreshResult> | null = null;
+
+async function refreshAccess(): Promise<RefreshResult> {
+  if (refreshingResult) return refreshingResult;
+  refreshingResult = (async (): Promise<RefreshResult> => {
     const refreshToken = loadRefreshToken();
-    if (!refreshToken) return false;
+    if (!refreshToken) return 'login';
     try {
       const { status, data } = await httpJson('POST', '/api/app/auth/refresh', { body: { refreshToken } });
       if (status === 200) {
         applyTokens(data as TokenResponse);
-        return true;
+        return 'ok';
       }
-      if (status === 401) clearSession();
-      return false;
+      if (status === 401) {
+        clearSession();
+        return 'login';
+      }
+      return 'network';
     } catch {
-      return false;
+      return 'network';
     }
   })();
   try {
-    return await refreshing;
+    return await refreshingResult;
   } finally {
-    refreshing = null;
+    refreshingResult = null;
   }
+}
+
+const NETWORK_ERROR = 'WinSpot 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 서버 주소가 맞는지 확인해 주세요.';
+
+function refreshFailure(r: RefreshResult): { ok: false; error: string; needLogin?: boolean } {
+  return r === 'login'
+    ? { ok: false, error: '로그인이 필요합니다.', needLogin: true }
+    : { ok: false, error: NETWORK_ERROR };
 }
 
 export function getStatus(): WinspotStatus {
@@ -197,26 +215,31 @@ export function logout(): WinspotStatus {
   return getStatus();
 }
 
-export async function apiGet<T = unknown>(path: string): Promise<WinspotResult<T>> {
-  if (!/^\/api\/app\/[A-Za-z0-9/_-]+(\?[A-Za-z0-9=&_-]*)?$/.test(path) || path.startsWith('/api/app/auth/')) {
-    return { ok: false, error: '허용되지 않은 요청입니다.' };
-  }
+const ALLOWED_PATH = /^\/api\/app\/[A-Za-z0-9/_-]+(\?[A-Za-z0-9=&_-]*)?$/;
 
+function isAllowedPath(path: string): boolean {
+  return ALLOWED_PATH.test(path) && !path.startsWith('/api/app/auth/');
+}
+
+/** 유효한 access 토큰 확보 (만료 30초 전이면 미리 재발급) */
+async function ensureAccess(): Promise<RefreshResult> {
   const nowSec = Math.floor(Date.now() / 1000);
-  if (!accessToken || accessExpiresAt - 30 <= nowSec) {
-    if (!(await refreshAccess())) {
-      return { ok: false, error: '로그인이 필요합니다.', needLogin: true };
-    }
-  }
+  if (accessToken && accessExpiresAt - 30 > nowSec) return 'ok';
+  return refreshAccess();
+}
+
+async function apiRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<WinspotResult<T>> {
+  if (!isAllowedPath(path)) return { ok: false, error: '허용되지 않은 요청입니다.' };
+  const access = await ensureAccess();
+  if (access !== 'ok') return refreshFailure(access);
 
   try {
-    let res = await httpJson('GET', path, { token: accessToken! });
+    let res = await httpJson(method, path, { token: accessToken!, body });
     if (res.status === 401) {
       accessToken = null;
-      if (!(await refreshAccess())) {
-        return { ok: false, error: '로그인이 만료되었습니다. 다시 로그인해 주세요.', needLogin: true };
-      }
-      res = await httpJson('GET', path, { token: accessToken! });
+      const again = await refreshAccess();
+      if (again !== 'ok') return refreshFailure(again);
+      res = await httpJson(method, path, { token: accessToken!, body });
     }
     if (res.status !== 200) {
       return { ok: false, error: errorMessage(res.data, `요청에 실패했습니다. (HTTP ${res.status})`) };
@@ -224,5 +247,104 @@ export async function apiGet<T = unknown>(path: string): Promise<WinspotResult<T
     return { ok: true, data: res.data as T };
   } catch (e) {
     return { ok: false, error: networkError(e) };
+  }
+}
+
+export function apiGet<T = unknown>(path: string): Promise<WinspotResult<T>> {
+  return apiRequest<T>('GET', path);
+}
+
+export function apiPost<T = unknown>(path: string, body: unknown): Promise<WinspotResult<T>> {
+  return apiRequest<T>('POST', path, body ?? {});
+}
+
+/* ── AI 대화 (SSE 스트리밍) ── */
+
+const AI_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * POST /api/app/ai/chat 의 SSE 응답을 읽어 이벤트마다 onEvent 로 넘긴다.
+ * 끝나면(정상·오류·취소 모두) resolve. 연결 단계 오류는 { type:'error' } 이벤트로 보낸다.
+ */
+export async function aiChatStream(
+  body: { message: string; conversationId: string | null },
+  onEvent: (event: unknown) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const fail = (message: string, needLogin = false) => onEvent({ type: 'error', message, needLogin });
+
+  const access = await ensureAccess();
+  if (access !== 'ok') {
+    const f = refreshFailure(access);
+    return fail(f.error, !!f.needLogin);
+  }
+
+  const timeout = AbortSignal.timeout(AI_TIMEOUT_MS);
+  const combined = AbortSignal.any([signal, timeout]);
+
+  const open = () =>
+    fetch(`${store.get('serverUrl')}/api/app/ai/chat`, {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: combined,
+    });
+
+  let res: Response;
+  try {
+    res = await open();
+    if (res.status === 401) {
+      accessToken = null;
+      const again = await refreshAccess();
+      if (again !== 'ok') {
+        const f = refreshFailure(again);
+        return fail(f.error, !!f.needLogin);
+      }
+      res = await open();
+    }
+  } catch (e) {
+    if (signal.aborted) return;
+    return fail(timeout.aborted ? 'AI 응답이 너무 오래 걸려 중단했습니다.' : networkError(e));
+  }
+
+  if (res.status !== 200 || !res.body) {
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* 본문 없음 */
+    }
+    return fail(errorMessage(data, `AI 요청에 실패했습니다. (HTTP ${res.status})`));
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const chunk = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          try {
+            onEvent(JSON.parse(line.slice(5).trim()));
+          } catch {
+            /* 잘못된 줄은 건너뜀 */
+          }
+        }
+      }
+    }
+  } catch (e) {
+    if (signal.aborted) return;
+    fail(timeout.aborted ? 'AI 응답이 너무 오래 걸려 중단했습니다.' : networkError(e));
   }
 }

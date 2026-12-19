@@ -6,6 +6,9 @@ import type {
   PrintResult,
   PrinterInfo,
   TestPrintPayload,
+  WinspotAiEvent,
+  WinspotGenerateRequest,
+  WinspotGenerateResult,
   WinspotResult,
   WinspotStatus,
 } from '@shared/index';
@@ -39,4 +42,12 @@ export const ipc = {
     bridge().winspotLogin(serverUrl, username, password),
   winspotLogout: (): Promise<WinspotStatus> => bridge().winspotLogout(),
   winspotGet: <T,>(path: string): Promise<WinspotResult<T>> => bridge().winspotGet<T>(path),
+  winspotGenerate: (req: WinspotGenerateRequest): Promise<WinspotResult<WinspotGenerateResult>> =>
+    bridge().winspotGenerate(req),
+  aiChat: (requestId: string, message: string, conversationId: string | null): Promise<void> =>
+    bridge().aiChat(requestId, message, conversationId),
+  aiCancel: (requestId: string): Promise<void> => bridge().aiCancel(requestId),
+  onAiEvent: (cb: (requestId: string, event: WinspotAiEvent) => void): (() => void) =>
+    bridge().onAiEvent(cb),
+  addToPrintList: (groups: number[][]): Promise<void> => bridge().addToPrintList(groups),
 };

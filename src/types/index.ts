@@ -108,6 +108,13 @@ export interface ApiBridge {
   winspotLogin: (serverUrl: string, username: string, password: string) => Promise<WinspotResult<WinspotStatus>>;
   winspotLogout: () => Promise<WinspotStatus>;
   winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
+  winspotGenerate: (req: WinspotGenerateRequest) => Promise<WinspotResult<WinspotGenerateResult>>;
+  /** AI 대화 한 턴 시작. 이벤트는 onAiEvent 로 requestId 와 함께 온다 */
+  aiChat: (requestId: string, message: string, conversationId: string | null) => Promise<void>;
+  aiCancel: (requestId: string) => Promise<void>;
+  onAiEvent: (callback: (requestId: string, event: WinspotAiEvent) => void) => () => void;
+  /** 메인 창 인쇄 목록에 조합 추가 */
+  addToPrintList: (groups: number[][]) => Promise<void>;
 }
 
 declare global {
@@ -190,4 +197,57 @@ export interface WinspotOddEven {
   forget: number;
   windowSize: number;
   positions: WinspotOddEvenPosition[];
+}
+
+/* ── WinSpot AI ── */
+
+export interface WinspotProposedNumbers {
+  numbers: number[];
+  reasons: { num: number; reason: string }[];
+  replaced: { removed: number; added: number; reason: string }[];
+}
+
+export interface WinspotGeneratedCombo {
+  numbers: number[];
+  sum: number;
+  ac: number;
+  oddEven: { odd: number; even: number };
+}
+
+export interface WinspotGenerateResult {
+  inning: number;
+  poolSize: number;
+  totalCombinations: number;
+  passedCount: number;
+  blockedBy: Record<string, number>;
+  combinations: WinspotGeneratedCombo[];
+}
+
+export interface WinspotAiUsage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  requests: number;
+}
+
+export type WinspotAiEvent =
+  | { type: 'start'; conversationId: string }
+  | { type: 'text'; delta: string }
+  | { type: 'tool'; name: string; label: string }
+  | { type: 'numbers'; payload: WinspotProposedNumbers }
+  | { type: 'combinations'; payload: WinspotGenerateResult }
+  | { type: 'done'; usage: WinspotAiUsage }
+  | { type: 'error'; message: string; needLogin?: boolean };
+
+export type PositionRule = '선택' | '홀' | '짝' | '저' | '고' | '홀저' | '홀고' | '짝저' | '짝고';
+
+export interface WinspotGenerateRequest {
+  pool: number[];
+  count: number;
+  fixed?: number[];
+  positionRules?: PositionRule[];
+  sumMin?: number;
+  sumMax?: number;
 }
