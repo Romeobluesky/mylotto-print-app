@@ -109,6 +109,8 @@ export interface ApiBridge {
   winspotLogout: () => Promise<WinspotStatus>;
   winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
   winspotGenerate: (req: WinspotGenerateRequest) => Promise<WinspotResult<WinspotGenerateResult>>;
+  /** 회차 AI 브리핑 생성 (저장된 것이 있으면 그대로, force 면 다시) */
+  winspotGenerateBriefing: (inning: number | null, force: boolean) => Promise<WinspotResult<WinspotBriefingResponse>>;
   /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
   winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
   /** AI 대화 한 턴 시작. 이벤트는 onAiEvent 로 requestId 와 함께 온다 */
@@ -307,4 +309,34 @@ export interface WinspotReview {
     picks: { combos: number; avgMatch: number | null; expectedMatch: number; prizes: Record<string, number> } | null;
   };
   rounds: WinspotReviewRound[];
+}
+
+/* ── WinSpot AI 회차 브리핑 ── */
+
+export interface WinspotBriefingContent {
+  headline: string;
+  hotcool: { comment: string; highlights: { num: number; kind: 'hot' | 'cool'; preset: string | null; preset_count: number | null }[] };
+  special: { comment: string; highlights: { num: number; group: 'A' | 'B' | 'C' }[] };
+  oddeven: { comment: string; pattern: string[] };
+  watch: string[];
+}
+
+export interface WinspotBriefing {
+  id: number;
+  inning: number;
+  content: WinspotBriefingContent;
+  verified: boolean;
+  issues: string[];
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  attempts: number;
+  createdAt: string;
+}
+
+export interface WinspotBriefingResponse {
+  inning: number;
+  briefing: WinspotBriefing | null;
+  generating: boolean;
+  aiReady: boolean;
 }

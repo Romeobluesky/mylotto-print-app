@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, LogIn, LogOut, RefreshCw, Sparkles } from 'lucide-react';
 import type {
+  WinspotBriefing,
+  WinspotBriefingResponse,
   WinspotHotCool,
   WinspotLatestDraws,
   WinspotOddEven,
@@ -17,7 +19,7 @@ import { ReviewView } from './ReviewView';
 import { cn } from '@/lib/utils';
 
 /**
- * WinSpot 분석 브리핑 (1단계: 통계만, AI 없음)
+ * WinSpot 분석 브리핑: 맨 위 AI 브리핑(회차마다 한 번 생성·저장) + 주력 지표 카드
  * 주력 지표 3가지 — 고정수 분석 / 통계 A·B·C / 홀짝추세 — 를 다음 회차 기준으로 한 화면에 보여준다.
  */
 
@@ -89,6 +91,191 @@ function Card({
         {subtitle && <span className="text-xs text-muted-foreground">{subtitle}</span>}
       </header>
       {error ? <p className="text-xs text-destructive">{error}</p> : children}
+    </section>
+  );
+}
+
+/* ── AI 회차 브리핑 ── */
+
+function AiBriefingCard({ inning, presets }: { inning: number | null; presets: { key: string; name: string }[] }) {
+  const [briefing, setBriefing] = useState<WinspotBriefing | null>(null);
+  const [state, setState] = useState<'loading' | 'generating' | 'ready' | 'empty' | 'error' | 'no-ai'>('loading');
+  const [error, setError] = useState('');
+  const autoTried = useRef<number | null>(null);
+
+  const presetName = (k: string | null) => (k ? (presets.find((p) => p.key === k)?.name ?? k) : null);
+
+  const generate = useCallback(
+    async (force: boolean) => {
+      if (!inning) return;
+      setState('generating');
+      setError('');
+      const r = await ipc.winspotGenerateBriefing(inning, force);
+      if (r.ok && r.data.briefing) {
+        setBriefing(r.data.briefing);
+        setState('ready');
+      } else {
+        setError(r.ok ? '브리핑을 받지 못했습니다.' : r.error);
+        setState('error');
+      }
+    },
+    [inning],
+  );
+
+  const load = useCallback(async () => {
+    if (!inning) return;
+    setState('loading');
+    const r = await ipc.winspotGet<WinspotBriefingResponse>(`/api/app/briefing?inning=${inning}`);
+    if (!r.ok) {
+      setError(r.error);
+      setState('error');
+      return;
+    }
+    if (r.data.briefing) {
+      setBriefing(r.data.briefing);
+      setState('ready');
+    } else if (!r.data.aiReady) {
+      setState('no-ai');
+    } else if (autoTried.current !== inning) {
+      // 회차마다 처음 한 번은 자동으로 만든다 (서버가 저장하므로 이후에는 비용이 들지 않음)
+      autoTried.current = inning;
+      void generate(false);
+    } else {
+      setState('empty');
+    }
+  }, [inning, generate]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const regenerate = () => {
+    if (window.confirm('AI 브리핑을 다시 만들까요? AI 사용료가 약 100원 듭니다.')) void generate(true);
+  };
+
+  const c = briefing?.content;
+  return (
+    <section className="col-span-2 rounded-md border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
+      <header className="mb-2 flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-indigo-500" />
+        <h2 className="text-sm font-bold">AI 브리핑{inning ? ` · ${inning}회` : ''}</h2>
+        {state === 'ready' && briefing && (
+          briefing.verified ? (
+            <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">
+              <CheckCircle2 className="h-3 w-3" />
+              숫자 대조 통과
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800"
+              title={briefing.issues.join('\n')}
+            >
+              <AlertTriangle className="h-3 w-3" />
+              숫자 대조 실패 {briefing.issues.length}건
+            </span>
+          )
+        )}
+        {state === 'ready' && (
+          <Button size="sm" variant="ghost" className="ml-auto h-7 gap-1 text-[11px]" onClick={regenerate}>
+            <RefreshCw className="h-3 w-3" />
+            다시 생성
+          </Button>
+        )}
+      </header>
+
+      {(state === 'loading' || state === 'generating') && (
+        <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          {state === 'generating' ? 'AI 가 이번 회차 브리핑을 쓰는 중입니다. 30초쯤 걸립니다…' : '브리핑 확인 중…'}
+        </div>
+      )}
+      {state === 'no-ai' && <p className="text-xs text-muted-foreground">WinSpot 서버에 AI 키가 설정되지 않아 브리핑을 만들 수 없습니다.</p>}
+      {state === 'empty' && (
+        <Button size="sm" variant="outline" className="h-7" onClick={() => void generate(false)}>
+          AI 브리핑 만들기
+        </Button>
+      )}
+      {state === 'error' && (
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-destructive">{error}</p>
+          <Button size="sm" variant="outline" className="h-7" onClick={() => void load()}>
+            다시 시도
+          </Button>
+        </div>
+      )}
+
+      {state === 'ready' && c && (
+        <div className="space-y-3">
+          <p className="select-text text-sm font-semibold">{c.headline}</p>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1.5 rounded border bg-background p-2.5">
+              <div className="text-[11px] font-bold text-muted-foreground">고정수 분석</div>
+              <p className="select-text text-xs leading-relaxed">{c.hotcool.comment}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {c.hotcool.highlights.map((h, i) => (
+                  <span key={i} className="inline-flex items-center gap-1 text-[10px]">
+                    <Ball n={h.num} size="sm" />
+                    <span className={h.kind === 'hot' ? 'text-rose-600' : 'text-sky-600'}>
+                      {h.preset ? `${presetName(h.preset)} ` : ''}
+                      {h.kind.toUpperCase()}
+                      {h.preset_count !== null ? ` ${h.preset_count}` : ''}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5 rounded border bg-background p-2.5">
+              <div className="text-[11px] font-bold text-muted-foreground">통계 A / B / C</div>
+              <p className="select-text text-xs leading-relaxed">{c.special.comment}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {c.special.highlights.map((h, i) => (
+                  <span key={i} className="inline-flex items-center gap-1 text-[10px]">
+                    <Ball n={h.num} size="sm" />
+                    <span className="font-semibold">{h.group}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5 rounded border bg-background p-2.5">
+              <div className="text-[11px] font-bold text-muted-foreground">홀짝추세</div>
+              <p className="select-text text-xs leading-relaxed">{c.oddeven.comment}</p>
+              <div className="flex flex-wrap gap-1">
+                {c.oddeven.pattern.map((p, i) => (
+                  <span key={i} className="rounded border px-1.5 py-0.5 text-[10px]">
+                    {i + 1}자리 <b>{p}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+          {c.watch.length > 0 && (
+            <ul className="select-text space-y-0.5 text-xs">
+              {c.watch.map((w, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="text-indigo-500">•</span>
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
+          {briefing && !briefing.verified && (
+            <div className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+              <b>AI 가 쓴 숫자 일부가 데이터와 맞지 않습니다.</b> 아래 카드의 실제 데이터를 기준으로 보세요.
+              <ul className="mt-1 list-disc pl-4">
+                {briefing.issues.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {briefing && (
+            <p className="text-[10px] text-muted-foreground">
+              {new Date(briefing.createdAt).toLocaleString('ko-KR')} 생성 · {briefing.model}
+              {briefing.attempts > 1 ? ` · 숫자 대조 후 ${briefing.attempts}번째에 완성` : ''} · 회차마다 한 번 만들어 저장하므로 다시 열어도 비용이 들지 않습니다.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -469,6 +656,7 @@ export function BriefingView() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4">
+            <AiBriefingCard inning={data.draws.data?.nextNo ?? null} presets={data.hotcool.data?.presets ?? []} />
             <HotCoolCard s={data.hotcool} />
             <SpecialCard s={data.special} />
             <OddEvenCard s={data.oddeven} />

@@ -100,10 +100,10 @@ function clearSession() {
 async function httpJson(
   method: 'GET' | 'POST',
   path: string,
-  opts: { body?: unknown; token?: string } = {},
+  opts: { body?: unknown; token?: string; timeoutMs?: number } = {},
 ): Promise<{ status: number; data: unknown }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(`${store.get('serverUrl')}${path}`, {
       method,
@@ -228,18 +228,23 @@ async function ensureAccess(): Promise<RefreshResult> {
   return refreshAccess();
 }
 
-async function apiRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<WinspotResult<T>> {
+async function apiRequest<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  timeoutMs?: number,
+): Promise<WinspotResult<T>> {
   if (!isAllowedPath(path)) return { ok: false, error: '허용되지 않은 요청입니다.' };
   const access = await ensureAccess();
   if (access !== 'ok') return refreshFailure(access);
 
   try {
-    let res = await httpJson(method, path, { token: accessToken!, body });
+    let res = await httpJson(method, path, { token: accessToken!, body, timeoutMs });
     if (res.status === 401) {
       accessToken = null;
       const again = await refreshAccess();
       if (again !== 'ok') return refreshFailure(again);
-      res = await httpJson(method, path, { token: accessToken!, body });
+      res = await httpJson(method, path, { token: accessToken!, body, timeoutMs });
     }
     if (res.status !== 200) {
       return { ok: false, error: errorMessage(res.data, `요청에 실패했습니다. (HTTP ${res.status})`) };
@@ -254,8 +259,8 @@ export function apiGet<T = unknown>(path: string): Promise<WinspotResult<T>> {
   return apiRequest<T>('GET', path);
 }
 
-export function apiPost<T = unknown>(path: string, body: unknown): Promise<WinspotResult<T>> {
-  return apiRequest<T>('POST', path, body ?? {});
+export function apiPost<T = unknown>(path: string, body: unknown, timeoutMs?: number): Promise<WinspotResult<T>> {
+  return apiRequest<T>('POST', path, body ?? {}, timeoutMs);
 }
 
 /* ── AI 대화 (SSE 스트리밍) ── */

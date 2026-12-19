@@ -298,6 +298,15 @@ function registerIpc() {
     return apiPost('/api/app/combinations/generate', req);
   });
 
+  // AI 회차 브리핑 생성 (최대 수 분 걸릴 수 있어 시간 제한을 길게 둔다)
+  ipcMain.handle('winspot:briefing-generate', async (_event, inning: unknown, force: unknown) => {
+    return apiPost(
+      '/api/app/briefing',
+      { inning: typeof inning === 'number' ? inning : null, force: force === true },
+      5 * 60 * 1000,
+    );
+  });
+
   ipcMain.handle('winspot:record-picks', async (_event, req: unknown) => {
     if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
     return apiPost('/api/app/review/picks', req);
