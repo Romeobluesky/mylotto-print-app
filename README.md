@@ -29,6 +29,12 @@
 - **2단계 미세 조정**: 게임 전체 평행 이동 + 게임 내 끝 셀 위치 보정
 - **다중 인쇄 누적 오차 차단**: 용지 길이 0.1mm 단위 보정으로 연속 인쇄 시 밀림 방지
 - **실시간 미리보기**: 실제 OMR 카드 이미지 위에 마크 위치를 오버레이로 표시
+- **WinSpot 분석 창** (WinSpot 계정 로그인 필요): 메인 창의 "WinSpot 분석" 버튼으로 엽니다
+  - **주력 지표 브리핑**: AI 회차 브리핑(숫자 자동 대조), 지난 회차 복기 요약, 고정수 분석·통계 A/B/C·홀짝추세 카드
+  - **AI 분석 비서**: 대화로 유력수를 받고 번호판에서 조정(풀 → 고정 → 빼기), 통계지표로 채우기,
+    홀짝추세 조건으로 조합 생성 → 인쇄 목록에 추가 (5개씩 번호 그룹, `AI` 표시). 대화·번호·조합 복사, 이번 달 AI 사용량 표시
+  - **복기**: AI 제안·최종 조합·실제 인쇄 조합의 적중과 등수를 무작위 기대값과 비교
+  - WinSpot에 로그인되어 있으면 인쇄한 조합이 복기용 인쇄 이력으로 자동 기록됩니다 (서버가 꺼져 있어도 인쇄는 그대로 됨)
 
 ---
 
@@ -135,6 +141,17 @@ npm install
 | `npm run dist:dir` | `release/win-unpacked/` 에 압축 풀린 폴더 — 빠른 테스트용 |
 | `npm run typecheck` | TS 타입체크 (web + node) |
 
+### WinSpot 서버와 함께 개발하기
+
+분석 창은 WinSpot 서버의 `/api/app/*` 를 씁니다. Claude API 키는 서버에만 있고 이 앱에는 없습니다.
+
+1. WinSpot(`mylotto-dashboard`) 폴더에서 `npm run dev -- -p 3001`
+2. 이 앱에서 `npm run dev` → "WinSpot 분석" → 서버 주소 `http://localhost:3001` 로 로그인
+3. 운영에서는 서버 주소를 `https://winspot.kr` 로 바꿉니다
+
+서버 API 형식을 호환되지 않게 바꾸면 서버 `APP_API_VERSION` 과 `electron/services/winspot.ts` 의
+`SUPPORTED_API_VERSION` 을 함께 올립니다.
+
 ### 빌드 산출물
 
 `npm run dist` 실행 후 `release/` 폴더에 다음 파일들이 생성됩니다 (버전은
@@ -189,6 +206,7 @@ electron/             Main process (Node)
     print-renderer.ts 1200 DPI 정수 픽셀 SVG 생성 + CCW 90° 회전
     printer.ts        시스템 프린터 enumerate + 인쇄 실행
     store.ts          electron-store 스키마 + 마이그레이션
+    winspot.ts        WinSpot 서버 통신 (로그인 토큰, API, AI 스트리밍)
 
 src/                  Renderer (React)
   components/
@@ -198,6 +216,9 @@ src/                  Renderer (React)
     SettingsView.tsx     인쇄 설정 + 미리보기
     ManualInputView.tsx  수동 입력 별도 창 (반자동 지원)
     MarkOverlay.tsx      미리보기 SVG 오버레이 (마크 위치 시각화)
+    BriefingView.tsx     WinSpot 분석 창 (로그인 · 브리핑 · 탭)
+    AiAssistant.tsx      AI 분석 비서 (대화 · 번호판 · 조합 생성)
+    ReviewView.tsx       복기 탭
     ui/                  shadcn/ui 컴포넌트
   hooks/
     useCombinations.ts   조합 목록 · 선택 상태
