@@ -77,6 +77,13 @@ export function MainWindow() {
     try {
       const res = await ipc.print({ combinations: selectedNumbers, settings });
       setStatus(res.success ? '인쇄 작업 전송 완료' : `인쇄 실패: ${res.error}`);
+      if (res.success) {
+        // WinSpot 에 로그인되어 있으면 복기용 인쇄 이력으로 남긴다 (오프라인이어도 인쇄에는 영향 없음)
+        const printed = selectedNumbers;
+        void ipc.winspotRecordPrints(printed).then((r) => {
+          if (r.ok) setStatus(`인쇄 작업 전송 완료 · ${r.data.inning}회 인쇄 이력 ${r.data.count}건 저장`);
+        });
+      }
     } finally {
       setPrinting(false);
     }

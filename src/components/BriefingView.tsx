@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, LogIn, LogOut, RefreshCw, Sparkles } from 'lucide-react';
 import type {
+  WinspotReview,
   WinspotBriefing,
   WinspotBriefingResponse,
   WinspotHotCool,
@@ -275,6 +276,86 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
             </p>
           )}
         </div>
+      )}
+    </section>
+  );
+}
+
+/* ── 지난 회차 복기 요약 ── */
+
+function LastRoundReview({ latestNo }: { latestNo: number | null }) {
+  const [review, setReview] = useState<WinspotReview | null>(null);
+  const [prevBriefing, setPrevBriefing] = useState<WinspotBriefing | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!latestNo) return;
+    let alive = true;
+    void Promise.all([
+      ipc.winspotGet<WinspotReview>('/api/app/review?limit=10'),
+      ipc.winspotGet<WinspotBriefingResponse>(`/api/app/briefing?inning=${latestNo}`),
+    ]).then(([r, b]) => {
+      if (!alive) return;
+      setReview(r.ok ? r.data : null);
+      setPrevBriefing(b.ok ? b.data.briefing : null);
+      setLoaded(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [latestNo]);
+
+  if (!loaded || !latestNo) return null;
+  const round = review?.rounds.find((r) => r.inning === latestNo && r.drawn) ?? null;
+  const drawn = round?.drawn ?? null;
+  // 지난 회차 AI 브리핑이 강조한 번호 (고정수·통계)
+  const highlighted = prevBriefing
+    ? [...new Set([...prevBriefing.content.hotcool.highlights.map((h) => h.num), ...prevBriefing.content.special.highlights.map((h) => h.num)])]
+    : [];
+
+  if (!round && highlighted.length === 0) {
+    return (
+      <section className="col-span-2 rounded-md border border-dashed px-4 py-2.5 text-xs text-muted-foreground">
+        {latestNo}회 복기: 지난 회차 기록이 없습니다. 이번 회차부터 AI 제안·인쇄 조합이 쌓이면 추첨 뒤 여기에 결과가 나옵니다.
+      </section>
+    );
+  }
+
+  const win = new Set(drawn?.numbers ?? []);
+  const lines: { label: string; value: string }[] = [];
+  if (round?.ai && round.ai.hitCount !== null) {
+    lines.push({ label: 'AI 유력수', value: `${round.ai.numbers.length}개 중 ${round.ai.hitCount}개 적중 (무작위 기대 ${round.ai.expected})` });
+  }
+  if (highlighted.length > 0 && drawn) {
+    const hit = highlighted.filter((n) => win.has(n));
+    lines.push({ label: 'AI 브리핑 강조 번호', value: `${highlighted.length}개 중 ${hit.length}개 적중${hit.length ? ` (${hit.join(', ')})` : ''}` });
+  }
+  const printed = round?.prints.flatMap((p) => p.combos) ?? [];
+  if (printed.length > 0) {
+    const best = Math.max(...printed.map((c) => c.match ?? 0));
+    const prizes = printed.filter((c) => c.rank).length;
+    lines.push({ label: '실제 인쇄', value: `${printed.length}조합 · 최고 ${best}개 적중${prizes ? ` · 당첨 ${prizes}건` : ''}` });
+  }
+
+  return (
+    <section className="col-span-2 rounded-md border bg-card px-4 py-3">
+      <div className="mb-1.5 flex items-center gap-2">
+        <h2 className="text-sm font-bold">{latestNo}회 복기</h2>
+        {drawn ? <BallRow nums={drawn.numbers} /> : <span className="text-xs text-muted-foreground">당첨번호 없음</span>}
+        {drawn?.bonus && <span className="text-[11px] text-muted-foreground">+ 보너스 {drawn.bonus}</span>}
+        <span className="ml-auto text-[10px] text-muted-foreground">자세한 기록은 복기 탭</span>
+      </div>
+      {lines.length > 0 ? (
+        <ul className="grid grid-cols-3 gap-2 text-xs">
+          {lines.map((l) => (
+            <li key={l.label} className="rounded border bg-background px-2 py-1.5">
+              <div className="text-[10px] text-muted-foreground">{l.label}</div>
+              <div className="font-medium">{l.value}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">이 회차에는 비교할 AI 제안·인쇄 기록이 없습니다.</p>
       )}
     </section>
   );
@@ -657,6 +738,7 @@ export function BriefingView() {
         ) : (
           <div className="grid grid-cols-2 gap-4">
             <AiBriefingCard inning={data.draws.data?.nextNo ?? null} presets={data.hotcool.data?.presets ?? []} />
+            <LastRoundReview latestNo={data.draws.data ? data.draws.data.nextNo - 1 : null} />
             <HotCoolCard s={data.hotcool} />
             <SpecialCard s={data.special} />
             <OddEvenCard s={data.oddeven} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ClipboardCopy, Copy, Loader2, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
+import { Check, ClipboardCopy, Copy, Loader2, MessageSquarePlus, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
 import type {
   PositionRule,
   WinspotAiEvent,
@@ -9,6 +9,7 @@ import type {
   WinspotOddEven,
   WinspotProposedNumbers,
   WinspotSpecial,
+  WinspotUsage,
 } from '@shared/index';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -220,7 +221,23 @@ export function AiAssistant({
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [addedMsg, setAddedMsg] = useState('');
 
+  const [usage, setUsage] = useState<WinspotUsage | null>(null);
+  const loadUsage = useCallback(async () => {
+    const r = await ipc.winspotGet<WinspotUsage>('/api/app/usage');
+    if (r.ok) setUsage(r.data);
+  }, []);
+  useEffect(() => {
+    void loadUsage();
+  }, [loadUsage]);
+
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** 입력 내용에 맞춰 높이를 늘린다 (최대 max-h-40) */
+  const autoGrow = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
   const activeRef = useRef<string | null>(null);
   activeRef.current = activeRequest;
 
@@ -268,9 +285,12 @@ export function AiAssistant({
         setCells(Object.fromEntries(ev.payload.numbers.map((n) => [n, 'pool' as CellState])));
       }
       if (ev.type === 'combinations') showResult(ev.payload);
-      if (ev.type === 'done' || ev.type === 'error') setActiveRequest(null);
+      if (ev.type === 'done' || ev.type === 'error') {
+        setActiveRequest(null);
+        void loadUsage();
+      }
     });
-  }, [showResult]);
+  }, [showResult, loadUsage]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -281,6 +301,7 @@ export function AiAssistant({
     if (!msg || activeRequest) return;
     const requestId = uid();
     setInput('');
+    requestAnimationFrame(() => autoGrow(inputRef.current));
     setMessages((prev) => [
       ...prev,
       { id: uid(), role: 'user', text: msg, tools: [] },
@@ -449,53 +470,79 @@ export function AiAssistant({
         </div>
 
         <form
-          className="flex items-end gap-2 border-t bg-background p-3"
+          className="border-t bg-background p-3"
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
           }}
         >
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send(input);
-              }
-            }}
-            placeholder="예: 유력수 15개 알려줘 / 10번대는 빼고 다시"
-            rows={2}
-            className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-[13px] outline-none focus:ring-1 focus:ring-ring"
-          />
-          <div className="flex flex-col gap-1">
-            {busy ? (
-              <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={stop}>
-                <Square className="h-3.5 w-3.5" />
-                중단
-              </Button>
-            ) : (
-              <Button type="submit" size="sm" className="h-8 gap-1" disabled={!input.trim()}>
-                <Send className="h-3.5 w-3.5" />
-                보내기
-              </Button>
-            )}
-            <Button type="button" size="sm" variant="ghost" className="h-7 text-[11px]" onClick={newConversation}>
-              새 대화
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 gap-1 px-1.5 text-[11px]"
-              onClick={() => void copy('__all', conversationText())}
-              disabled={messages.every((m) => !m.text.trim())}
-              title="대화 전체를 클립보드에 복사"
-            >
-              {copiedKey === '__all' ? <Check className="h-3 w-3 text-emerald-600" /> : <ClipboardCopy className="h-3 w-3" />}
-              {copiedKey === '__all' ? '복사됨' : '대화 복사'}
-            </Button>
+          {/* 카카오톡처럼 입력란 하나 안에 도구 버튼과 전송 버튼을 함께 둔다 */}
+          <div className="flex flex-col rounded-2xl border bg-muted/30 transition-colors focus-within:border-indigo-500 focus-within:bg-background">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                autoGrow(e.currentTarget);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void send(input);
+                }
+              }}
+              placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)"
+              rows={1}
+              className="max-h-40 min-h-[40px] w-full resize-none bg-transparent px-4 pt-3 text-[13px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
+            />
+            <div className="flex items-center gap-0.5 px-2 pb-2">
+              <button
+                type="button"
+                onClick={newConversation}
+                title="새 대화"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void copy('__all', conversationText())}
+                disabled={messages.every((m) => !m.text.trim())}
+                title="대화 전체 복사"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              >
+                {copiedKey === '__all' ? <Check className="h-4 w-4 text-emerald-600" /> : <ClipboardCopy className="h-4 w-4" />}
+              </button>
+              {copiedKey === '__all' && <span className="text-[10px] text-emerald-600">대화를 복사했습니다</span>}
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={stop}
+                  title="중단"
+                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-xs font-medium hover:bg-muted/70"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  중단
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  title="전송 (Enter)"
+                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:bg-muted disabled:text-muted-foreground"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  전송
+                </button>
+              )}
+            </div>
           </div>
+          {usage && (
+            <p className="mt-1.5 px-2 text-[10px] text-muted-foreground" title={usage.note}>
+              {usage.month.replace('-', '년 ')}월 AI 사용: 대화 {usage.chat.turns}회 · 브리핑 {usage.briefing.count}회 · 약{' '}
+              {usage.totalKrw.toLocaleString()}원 (${usage.totalUsd.toFixed(2)}, 추정)
+            </p>
+          )}
         </form>
       </div>
 

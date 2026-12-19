@@ -31,7 +31,11 @@ let accessExpiresAt = 0;
 /** 복호화한 refresh 토큰 캐시 (safeStorage 를 못 쓰면 이번 실행 동안만 여기에만 보관) */
 let memoryRefreshToken: string | null = null;
 
+/** 이 앱이 맞춰 만든 WinSpot 앱 API 버전 (서버 APP_API_VERSION 과 같아야 함) */
+const SUPPORTED_API_VERSION = 1;
+
 interface TokenResponse {
+  apiVersion?: number;
   accessToken: string;
   accessExpiresAt: number;
   refreshToken: string;
@@ -80,6 +84,15 @@ function loadRefreshToken(): string | null {
     store.set('refreshTokenEnc', '');
     return null;
   }
+}
+
+/** 서버 앱 API 버전이 맞지 않으면 안내 문구, 맞으면 null */
+function versionProblem(t: TokenResponse): string | null {
+  const v = typeof t.apiVersion === 'number' ? t.apiVersion : 0;
+  if (v === SUPPORTED_API_VERSION) return null;
+  return v < SUPPORTED_API_VERSION
+    ? `WinSpot 서버가 이 앱보다 오래된 버전입니다 (서버 API ${v}, 앱 ${SUPPORTED_API_VERSION}). 서버를 업데이트해 주세요.`
+    : `이 앱이 WinSpot 서버보다 오래된 버전입니다 (서버 API ${v}, 앱 ${SUPPORTED_API_VERSION}). 앱을 업데이트해 주세요.`;
 }
 
 function applyTokens(t: TokenResponse) {
@@ -154,6 +167,11 @@ async function refreshAccess(): Promise<RefreshResult> {
     try {
       const { status, data } = await httpJson('POST', '/api/app/auth/refresh', { body: { refreshToken } });
       if (status === 200) {
+        if (versionProblem(data as TokenResponse)) {
+          // 서버와 앱 버전이 달라졌으면 다시 로그인하게 해서 로그인 화면에 이유를 보여준다
+          clearSession();
+          return 'login';
+        }
         applyTokens(data as TokenResponse);
         return 'ok';
       }
@@ -203,6 +221,8 @@ export async function login(serverUrl: string, username: string, password: strin
     if (status !== 200) {
       return { ok: false, error: errorMessage(data, `로그인에 실패했습니다. (HTTP ${status})`) };
     }
+    const problem = versionProblem(data as TokenResponse);
+    if (problem) return { ok: false, error: problem };
     applyTokens(data as TokenResponse);
     return { ok: true, data: getStatus() };
   } catch (e) {

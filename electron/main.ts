@@ -307,6 +307,14 @@ function registerIpc() {
     );
   });
 
+  // 메인 창에서 실제로 인쇄한 조합 기록 (로그인 상태일 때만, 실패해도 인쇄에는 영향 없음)
+  ipcMain.handle('winspot:record-prints', async (_event, combos: unknown) => {
+    if (!getStatus().loggedIn || !Array.isArray(combos) || combos.length === 0) {
+      return { ok: false, error: '기록하지 않음' };
+    }
+    return apiPost('/api/app/prints', { combos });
+  });
+
   ipcMain.handle('winspot:record-picks', async (_event, req: unknown) => {
     if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
     return apiPost('/api/app/review/picks', req);

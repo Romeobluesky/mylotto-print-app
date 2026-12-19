@@ -48,6 +48,8 @@ export const ipc = {
     bridge().winspotGenerate(req),
   winspotGenerateBriefing: (inning: number | null, force: boolean): Promise<WinspotResult<WinspotBriefingResponse>> =>
     bridge().winspotGenerateBriefing(inning, force),
+  winspotRecordPrints: (combos: number[][]): Promise<WinspotResult<{ inning: number; count: number }>> =>
+    bridge().winspotRecordPrints(combos),
   winspotRecordPicks: (req: WinspotPickRequest): Promise<WinspotResult<{ id: number; inning: number }>> =>
     bridge().winspotRecordPicks(req),
   aiChat: (requestId: string, message: string, conversationId: string | null): Promise<void> =>

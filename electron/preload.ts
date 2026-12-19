@@ -59,6 +59,8 @@ const api: ApiBridge = {
     ipcRenderer.invoke('winspot:generate', req) as Promise<WinspotResult<WinspotGenerateResult>>,
   winspotGenerateBriefing: (inning: number | null, force: boolean) =>
     ipcRenderer.invoke('winspot:briefing-generate', inning, force) as Promise<WinspotResult<WinspotBriefingResponse>>,
+  winspotRecordPrints: (combos: number[][]) =>
+    ipcRenderer.invoke('winspot:record-prints', combos) as Promise<WinspotResult<{ inning: number; count: number }>>,
   winspotRecordPicks: (req: WinspotPickRequest) =>
     ipcRenderer.invoke('winspot:record-picks', req) as Promise<WinspotResult<{ id: number; inning: number }>>,
   aiChat: (requestId: string, message: string, conversationId: string | null) =>
