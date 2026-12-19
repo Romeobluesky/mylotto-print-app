@@ -103,10 +103,91 @@ export interface ApiBridge {
   closeManualInputWindow: () => Promise<void>;
   submitManualInput: (groups: number[][]) => Promise<void>;
   onManualInputSubmit: (callback: (groups: number[][]) => void) => () => void;
+  openBriefingWindow: () => Promise<void>;
+  winspotStatus: () => Promise<WinspotStatus>;
+  winspotLogin: (serverUrl: string, username: string, password: string) => Promise<WinspotResult<WinspotStatus>>;
+  winspotLogout: () => Promise<WinspotStatus>;
+  winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
 }
 
 declare global {
   interface Window {
     api: ApiBridge;
   }
+}
+
+/* ── WinSpot 서버 연동 ── */
+
+export interface WinspotStatus {
+  serverUrl: string;
+  loggedIn: boolean;
+  userName: string | null;
+}
+
+export type WinspotResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; needLogin?: boolean };
+
+export interface WinspotDraw {
+  no: number;
+  numbers: number[];
+  bonus: number | null;
+  date: string | null;
+  firstWinAmount: string | null;
+}
+
+export interface WinspotLatestDraws {
+  latestNo: number;
+  nextNo: number;
+  draws: WinspotDraw[];
+}
+
+export interface WinspotHotCool {
+  inning: number;
+  baseNo: number;
+  presets: { key: string; name: string }[];
+  hot: Record<string, number[]>;
+  cool: Record<string, number[]>;
+  consensus: number[];
+  weak: number[];
+  neutral: number[];
+  numbers: {
+    num: number;
+    scores: Record<string, number>;
+    hotIn: string[];
+    coolIn: string[];
+    gap: number;
+    recent30Count: number;
+  }[];
+}
+
+export interface WinspotSpecial {
+  inning: number;
+  baseNo: number;
+  windowWeeks: number;
+  a: number[];
+  b: number[];
+  c: number[];
+}
+
+export interface WinspotOddEvenPosition {
+  position: number;
+  prediction: {
+    oddEven: '홀' | '짝';
+    oddEvenConfidence: number;
+    lowHigh: '저' | '고';
+    lowHighConfidence: number;
+    pattern: string;
+  };
+  majority: { oddEven: '홀' | '짝'; lowHigh: '저' | '고' };
+  agree: boolean;
+}
+
+export interface WinspotOddEven {
+  inning: number;
+  baseNo: number;
+  line: number;
+  forget: number;
+  windowSize: number;
+  positions: WinspotOddEvenPosition[];
 }

@@ -7,6 +7,8 @@ import type {
   PrintResult,
   PrinterInfo,
   TestPrintPayload,
+  WinspotResult,
+  WinspotStatus,
 } from '@shared/index';
 
 const api: ApiBridge = {
@@ -39,6 +41,15 @@ const api: ApiBridge = {
       ipcRenderer.removeListener('manual-input:submitted', handler);
     };
   },
+  openBriefingWindow: () => ipcRenderer.invoke('briefing:open') as Promise<void>,
+  winspotStatus: () => ipcRenderer.invoke('winspot:status') as Promise<WinspotStatus>,
+  winspotLogin: (serverUrl: string, username: string, password: string) =>
+    ipcRenderer.invoke('winspot:login', serverUrl, username, password) as Promise<
+      WinspotResult<WinspotStatus>
+    >,
+  winspotLogout: () => ipcRenderer.invoke('winspot:logout') as Promise<WinspotStatus>,
+  winspotGet: <T,>(path: string) =>
+    ipcRenderer.invoke('winspot:get', path) as Promise<WinspotResult<T>>,
 };
 
 contextBridge.exposeInMainWorld('api', api);

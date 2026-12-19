@@ -4,10 +4,12 @@ import type { AppSettings, OpenFileResult, PrintPayload, TestPrintPayload } from
 import { parseLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
+import { apiGet, getStatus, login, logout } from './services/winspot';
 
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let manualInputWindow: BrowserWindow | null = null;
+let briefingWindow: BrowserWindow | null = null;
 
 const PRELOAD_PATH = join(__dirname, '../preload/preload.js');
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html');
@@ -18,7 +20,10 @@ const ICON_PATH = app.isPackaged
   ? join(process.resourcesPath, 'icon.ico')
   : join(__dirname, '../../resources/icon.ico');
 
-function loadRenderer(win: BrowserWindow, route: 'main' | 'settings' | 'manual-input') {
+function loadRenderer(
+  win: BrowserWindow,
+  route: 'main' | 'settings' | 'manual-input' | 'briefing',
+) {
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
     win.loadURL(`${devUrl}#/${route}`);
@@ -151,6 +156,41 @@ function createManualInputWindow() {
   });
 }
 
+function createBriefingWindow() {
+  if (briefingWindow && !briefingWindow.isDestroyed()) {
+    briefingWindow.focus();
+    return;
+  }
+
+  briefingWindow = new BrowserWindow({
+    width: 980,
+    height: 760,
+    minWidth: 820,
+    minHeight: 600,
+    title: 'WinSpot OMR Marker — WinSpot 분석',
+    icon: ICON_PATH,
+    autoHideMenuBar: true,
+    backgroundColor: '#ffffff',
+    show: false,
+    webPreferences: {
+      preload: PRELOAD_PATH,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+
+  briefingWindow.setMenuBarVisibility(false);
+  loadRenderer(briefingWindow, 'briefing');
+
+  briefingWindow.once('ready-to-show', () => {
+    briefingWindow?.show();
+  });
+
+  briefingWindow.on('closed', () => {
+    briefingWindow = null;
+  });
+}
+
 function broadcastSettingsChanged(settings: AppSettings) {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
@@ -220,6 +260,26 @@ function registerIpc() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('manual-input:submitted', groups);
     }
+  });
+
+  ipcMain.handle('briefing:open', async () => {
+    createBriefingWindow();
+  });
+
+  ipcMain.handle('winspot:status', async () => getStatus());
+
+  ipcMain.handle('winspot:login', async (_event, serverUrl: unknown, username: unknown, password: unknown) => {
+    if (typeof serverUrl !== 'string' || typeof username !== 'string' || typeof password !== 'string') {
+      return { ok: false, error: '아이디와 비밀번호를 입력해 주세요.' };
+    }
+    return login(serverUrl, username.trim(), password);
+  });
+
+  ipcMain.handle('winspot:logout', async () => logout());
+
+  ipcMain.handle('winspot:get', async (_event, path: unknown) => {
+    if (typeof path !== 'string') return { ok: false, error: '허용되지 않은 요청입니다.' };
+    return apiGet(path);
   });
 }
 

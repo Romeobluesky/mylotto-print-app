@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   FolderOpen,
   LogOut,
   Pencil,
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils';
 interface Props {
   onOpenFile: () => void;
   onOpenManualInput: () => void;
+  onOpenBriefing: () => void;
   onOpenSettings: () => void;
   onPrintSelected: () => void;
   onToggleSelectAll: (checked: boolean) => void;
@@ -34,6 +36,7 @@ const neutralDark = 'bg-slate-600 hover:bg-slate-700 text-white border-transpare
 export function ButtonPanel({
   onOpenFile,
   onOpenManualInput,
+  onOpenBriefing,
   onOpenSettings,
   onPrintSelected,
   onToggleSelectAll,
@@ -47,6 +50,16 @@ export function ButtonPanel({
 }: Props) {
   return (
     <div className="flex w-28 shrink-0 flex-col gap-1.5">
+      <Button
+        variant="default"
+        size="sm"
+        onClick={onOpenBriefing}
+        className={cn(baseBtn, 'bg-indigo-600 hover:bg-indigo-700')}
+      >
+        <BarChart3 className={iconCls} />
+        WinSpot 분석
+      </Button>
+      <Separator className="my-1" />
       <Button variant="default" size="sm" onClick={onOpenFile} className={cn(baseBtn)}>
         <FolderOpen className={iconCls} />
         파일 열기

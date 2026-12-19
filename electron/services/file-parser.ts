@@ -20,7 +20,8 @@ export function parseLottoText(text: string): ParseResult {
     const line = rawLine.trim();
     if (line.length === 0) continue;
 
-    const tokens = line.split(',').map((t) => t.trim()).filter((t) => t.length > 0);
+    // 콤마·공백·탭 어느 것으로 구분해도 허용 (섞여 있어도 됨)
+    const tokens = line.split(/[,\s]+/).filter((t) => t.length > 0);
     if (tokens.length === 0) continue;
 
     if (tokens.length > 6) {

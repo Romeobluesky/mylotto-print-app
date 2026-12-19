@@ -142,6 +142,7 @@ export function MainWindow() {
         <ButtonPanel
           onOpenFile={handleOpenFile}
           onOpenManualInput={handleOpenManualInput}
+          onOpenBriefing={() => void ipc.openBriefingWindow()}
           onOpenSettings={handleOpenSettings}
           onPrintSelected={handlePrintSelected}
           onToggleSelectAll={handleToggleSelectAll}

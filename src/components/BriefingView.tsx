@@ -1,0 +1,441 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import type {
+  WinspotHotCool,
+  WinspotLatestDraws,
+  WinspotOddEven,
+  WinspotResult,
+  WinspotSpecial,
+  WinspotStatus,
+} from '@shared/index';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ipc } from '@/ipc/client';
+import { cn } from '@/lib/utils';
+
+/**
+ * WinSpot 분석 브리핑 (1단계: 통계만, AI 없음)
+ * 주력 지표 3가지 — 고정수 분석 / 통계 A·B·C / 홀짝추세 — 를 다음 회차 기준으로 한 화면에 보여준다.
+ */
+
+type Section<T> = { data: T | null; error: string | null };
+
+interface BriefingData {
+  draws: Section<WinspotLatestDraws>;
+  hotcool: Section<WinspotHotCool>;
+  special: Section<WinspotSpecial>;
+  oddeven: Section<WinspotOddEven>;
+}
+
+function toSection<T>(r: WinspotResult<T>): Section<T> {
+  return r.ok ? { data: r.data, error: null } : { data: null, error: r.error };
+}
+
+/* 로또 공 색 (동행복권 기준) */
+function ballClass(n: number): string {
+  if (n <= 10) return 'bg-amber-400 text-white';
+  if (n <= 20) return 'bg-sky-500 text-white';
+  if (n <= 30) return 'bg-rose-500 text-white';
+  if (n <= 40) return 'bg-slate-500 text-white';
+  return 'bg-emerald-500 text-white';
+}
+
+function Ball({ n, size = 'md', dim = false }: { n: number; size?: 'sm' | 'md'; dim?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-full font-bold tabular-nums',
+        size === 'sm' ? 'h-6 w-6 text-[11px]' : 'h-8 w-8 text-sm',
+        ballClass(n),
+        dim && 'opacity-30',
+      )}
+    >
+      {n}
+    </span>
+  );
+}
+
+function BallRow({ nums, empty = '없음' }: { nums: number[]; empty?: string }) {
+  if (nums.length === 0) return <span className="text-xs text-muted-foreground">{empty}</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {nums.map((n) => (
+        <Ball key={n} n={n} size="sm" />
+      ))}
+    </div>
+  );
+}
+
+function Card({
+  title,
+  subtitle,
+  error,
+  children,
+  className,
+}: {
+  title: string;
+  subtitle?: string;
+  error?: string | null;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn('rounded-md border bg-card p-4', className)}>
+      <header className="mb-3 flex items-baseline gap-2">
+        <h2 className="text-sm font-bold">{title}</h2>
+        {subtitle && <span className="text-xs text-muted-foreground">{subtitle}</span>}
+      </header>
+      {error ? <p className="text-xs text-destructive">{error}</p> : children}
+    </section>
+  );
+}
+
+/* ── 로그인 ── */
+
+function LoginForm({ status, onLoggedIn }: { status: WinspotStatus; onLoggedIn: (s: WinspotStatus) => void }) {
+  const [serverUrl, setServerUrl] = useState(status.serverUrl);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!username || !password) {
+      setError('아이디와 비밀번호를 입력해 주세요.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const r = await ipc.winspotLogin(serverUrl, username, password);
+    setBusy(false);
+    setPassword('');
+    if (r.ok) onLoggedIn(r.data);
+    else setError(r.error);
+  };
+
+  return (
+    <div className="flex h-full items-center justify-center p-6">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-md border bg-card p-6">
+        <div>
+          <h1 className="text-base font-bold">WinSpot 로그인</h1>
+          <p className="mt-1 text-xs text-muted-foreground">WinSpot 웹과 같은 아이디·비밀번호를 사용합니다.</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ws-user">아이디</Label>
+          <Input id="ws-user" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ws-pass">비밀번호</Label>
+          <Input id="ws-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">서버 주소</summary>
+          <Input className="mt-1.5" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
+        </details>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <Button type="submit" className="w-full gap-1.5" disabled={busy}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+          로그인
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+/* ── 섹션별 카드 ── */
+
+function LatestDrawsCard({ s }: { s: Section<WinspotLatestDraws> }) {
+  return (
+    <Card title="최근 당첨번호" error={s.error}>
+      <div className="space-y-1.5">
+        {s.data?.draws.map((d) => (
+          <div key={d.no} className="flex items-center gap-2">
+            <span className="w-14 text-xs font-semibold tabular-nums">{d.no}회</span>
+            <div className="flex gap-1">
+              {d.numbers.map((n) => (
+                <Ball key={n} n={n} size="sm" />
+              ))}
+            </div>
+            {d.bonus != null && (
+              <>
+                <span className="text-xs text-muted-foreground">+</span>
+                <Ball n={d.bonus} size="sm" />
+              </>
+            )}
+            {d.date && <span className="ml-auto text-[11px] text-muted-foreground">{d.date}</span>}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
+  const [presetKey, setPresetKey] = useState<string>('');
+  const data = s.data;
+  const key = presetKey || data?.presets[0]?.key || '';
+
+  const presetName = data?.presets.find((p) => p.key === key)?.name ?? '';
+  const hot = data?.hot[key] ?? [];
+  const cool = data?.cool[key] ?? [];
+
+  /* 45개 번호판: 몇 개 중심에서 HOT/COOL 로 잡혔는지 */
+  const counts = useMemo(() => {
+    const m = new Map<number, { hot: number; cool: number }>();
+    for (const n of data?.numbers ?? []) m.set(n.num, { hot: n.hotIn.length, cool: n.coolIn.length });
+    return m;
+  }, [data]);
+
+  return (
+    <Card
+      title="고정수 분석"
+      subtitle={data ? `${data.inning}회 예상 · ${data.baseNo}회까지 데이터 · HOT/COOL` : undefined}
+      error={s.error}
+      className="col-span-2"
+    >
+      {data && (
+        <div className="grid grid-cols-[1fr_auto] gap-5">
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1">
+              {data.presets.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPresetKey(p.key)}
+                  className={cn(
+                    'rounded border px-2 py-0.5 text-[11px]',
+                    p.key === key ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
+                  )}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <Row label={`HOT · ${presetName}`}>
+              <BallRow nums={hot} />
+            </Row>
+            <Row label={`COOL · ${presetName}`}>
+              <BallRow nums={cool} />
+            </Row>
+            <Row label="여러 중심 공통 (3~6)">
+              <BallRow nums={data.consensus} />
+            </Row>
+            <Row label="여러 중심 공통 (1~2)">
+              <BallRow nums={data.weak} />
+            </Row>
+            <Row label="중심기준 외 독립수">
+              <BallRow nums={data.neutral} />
+            </Row>
+          </div>
+
+          <div>
+            <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
+                const c = counts.get(n) ?? { hot: 0, cool: 0 };
+                const total = c.hot + c.cool;
+                return (
+                  <div
+                    key={n}
+                    title={`${n}번 — HOT ${c.hot}개 중심 / COOL ${c.cool}개 중심`}
+                    className={cn(
+                      'flex h-8 w-8 flex-col items-center justify-center rounded text-[11px] font-semibold tabular-nums',
+                      total === 0 && 'bg-muted text-muted-foreground',
+                      total > 0 && c.hot >= c.cool && 'bg-rose-100 text-rose-700',
+                      total > 0 && c.cool > c.hot && 'bg-sky-100 text-sky-700',
+                      total >= 3 && 'ring-2 ring-inset ring-current',
+                    )}
+                  >
+                    {n}
+                    {total > 0 && <span className="text-[9px] leading-none">{total}</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+              빨강 = HOT 우세, 파랑 = COOL 우세, 숫자 = 잡힌 중심 수
+              <br />
+              테두리 = 3개 이상 중심 공통
+            </p>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[150px_1fr] items-start gap-2">
+      <span className="pt-1 text-xs text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function SpecialCard({ s }: { s: Section<WinspotSpecial> }) {
+  const d = s.data;
+  return (
+    <Card
+      title="통계 A / B / C"
+      subtitle={d ? `${d.inning}회 · 최근 ${d.windowWeeks}주 출현이격` : undefined}
+      error={s.error}
+    >
+      {d && (
+        <div className="space-y-3">
+          <Row label={`A · WARM (${d.a.length})`}>
+            <BallRow nums={d.a} />
+          </Row>
+          <Row label={`B · HOT (${d.b.length})`}>
+            <BallRow nums={d.b} />
+          </Row>
+          <Row label={`C · COOL (${d.c.length})`}>
+            <BallRow nums={d.c} />
+          </Row>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
+  const d = s.data;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <Card
+      title="홀짝추세"
+      subtitle={d ? `${d.inning}회 예측 · 세로 ${d.line} × 가로 ${d.forget} (직전 ${d.windowSize}회)` : undefined}
+      error={s.error}
+    >
+      {d && (
+        <>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-muted-foreground">
+                <th className="py-1 text-left font-normal">포지션</th>
+                <th className="py-1 font-normal">홀짝</th>
+                <th className="py-1 font-normal">저고</th>
+                <th className="py-1 font-normal">다수파</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.positions.map((p) => (
+                <tr key={p.position} className="border-t">
+                  <td className="py-1.5 font-semibold">{p.position}번째</td>
+                  <td className="py-1.5 text-center">
+                    <b className={p.prediction.oddEven === '홀' ? 'text-rose-600' : 'text-sky-600'}>
+                      {p.prediction.oddEven}
+                    </b>{' '}
+                    <span className="text-muted-foreground">{pct(p.prediction.oddEvenConfidence)}</span>
+                  </td>
+                  <td className="py-1.5 text-center">
+                    <b>{p.prediction.lowHigh}</b>{' '}
+                    <span className="text-muted-foreground">{pct(p.prediction.lowHighConfidence)}</span>
+                  </td>
+                  <td className="py-1.5 text-center">
+                    <span className={p.agree ? 'text-emerald-600' : 'text-amber-600'}>
+                      {p.majority.oddEven}
+                      {p.majority.lowHigh} {p.agree ? '일치' : '다름'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs">
+            예측 패턴{' '}
+            <b className="tracking-wider">{d.positions.map((p) => p.prediction.pattern).join(' · ')}</b>
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/* ── 화면 ── */
+
+export function BriefingView() {
+  const [status, setStatus] = useState<WinspotStatus | null>(null);
+  const [data, setData] = useState<BriefingData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [draws, hotcool, special, oddeven] = await Promise.all([
+      ipc.winspotGet<WinspotLatestDraws>('/api/app/draws/latest?count=5'),
+      ipc.winspotGet<WinspotHotCool>('/api/app/hotcool'),
+      ipc.winspotGet<WinspotSpecial>('/api/app/special'),
+      ipc.winspotGet<WinspotOddEven>('/api/app/trends/oddeven'),
+    ]);
+    setLoading(false);
+    if ([draws, hotcool, special, oddeven].some((r) => !r.ok && r.needLogin)) {
+      setStatus(await ipc.winspotStatus());
+      setData(null);
+      return;
+    }
+    setData({
+      draws: toSection(draws),
+      hotcool: toSection(hotcool),
+      special: toSection(special),
+      oddeven: toSection(oddeven),
+    });
+  }, []);
+
+  useEffect(() => {
+    void ipc.winspotStatus().then(setStatus);
+  }, []);
+
+  useEffect(() => {
+    if (status?.loggedIn) void load();
+  }, [status?.loggedIn, load]);
+
+  const handleLogout = async () => {
+    setData(null);
+    setStatus(await ipc.winspotLogout());
+  };
+
+  if (!status) return null;
+  if (!status.loggedIn) return <LoginForm status={status} onLoggedIn={setStatus} />;
+
+  const nextNo = data?.draws.data?.nextNo;
+
+  return (
+    <div className="flex h-screen flex-col bg-muted/30">
+      <header className="flex items-center gap-3 border-b bg-background px-5 py-3">
+        <h1 className="text-base font-bold">WinSpot 분석{nextNo ? ` · ${nextNo}회` : ''}</h1>
+        <span className="text-xs text-muted-foreground">주력 지표 브리핑</span>
+        <div className="ml-auto flex items-center gap-2">
+          {status.userName && <span className="text-xs text-muted-foreground">{status.userName}님</span>}
+          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+            새로고침
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void handleLogout()}>
+            <LogOut className="h-3.5 w-3.5" />
+            로그아웃
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-auto p-5">
+        {!data ? (
+          <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            WinSpot 데이터를 불러오는 중…
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4">
+            <HotCoolCard s={data.hotcool} />
+            <SpecialCard s={data.special} />
+            <OddEvenCard s={data.oddeven} />
+            <LatestDrawsCard s={data.draws} />
+          </div>
+        )}
+        <p className="mt-4 text-[11px] text-muted-foreground">
+          모든 지표는 과거 추첨 결과의 통계이며, 다음 회차 당첨을 보장하지 않습니다.
+        </p>
+      </main>
+    </div>
+  );
+}

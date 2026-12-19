@@ -6,6 +6,8 @@ import type {
   PrintResult,
   PrinterInfo,
   TestPrintPayload,
+  WinspotResult,
+  WinspotStatus,
 } from '@shared/index';
 
 function bridge(): ApiBridge {
@@ -31,4 +33,10 @@ export const ipc = {
   submitManualInput: (groups: number[][]): Promise<void> => bridge().submitManualInput(groups),
   onManualInputSubmit: (cb: (groups: number[][]) => void): (() => void) =>
     bridge().onManualInputSubmit(cb),
+  openBriefingWindow: (): Promise<void> => bridge().openBriefingWindow(),
+  winspotStatus: (): Promise<WinspotStatus> => bridge().winspotStatus(),
+  winspotLogin: (serverUrl: string, username: string, password: string) =>
+    bridge().winspotLogin(serverUrl, username, password),
+  winspotLogout: (): Promise<WinspotStatus> => bridge().winspotLogout(),
+  winspotGet: <T,>(path: string): Promise<WinspotResult<T>> => bridge().winspotGet<T>(path),
 };
