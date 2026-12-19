@@ -47,14 +47,18 @@
 
 ### 1. 조합 파일 준비
 
-텍스트 파일에 한 줄당 6개 번호 (공백/콤마 구분).
+텍스트 파일 (UTF-8) 에 한 줄당 1~45 사이 서로 다른 번호를 **콤마(`,`)로 구분** 해 적습니다.
 
 ```
-1 5 12 23 34 41
-3 8 15 22 29 38
-7 14 21 28 35 42
+1, 5, 12, 23, 34, 41
+3,8,15,22,29,38
+7, 14, 21
 ...
 ```
+
+- 6개면 수동, 1~5개면 **반자동** 으로 인쇄됩니다 (해당 게임 칸의 반자동 체크박스 함께 마킹)
+- 공백으로만 구분한 줄 (`1 5 12 23 34 41`), 7개 이상, 범위 밖·중복 번호가 있는 줄은
+  무시되며 상태 표시줄에 무시된 줄 수가 표시됩니다
 
 ### 2. 인쇄 흐름
 
@@ -138,8 +142,11 @@ npm install
 | 경로 | 용도 |
 |------|------|
 | `release/WinSpot OMR Marker-Setup-{version}.exe` | NSIS 설치파일 — 사용자 배포용 (≈ 80MB) |
-| `release/WinSpot OMR Marker-Setup-{version}.exe.blockmap` | electron-updater 차등 업데이트용 블록맵 |
-| `release/latest.yml` | electron-updater 매니페스트 (자동 업데이트 메타데이터) |
+| `release/WinSpot OMR Marker-Setup-{version}.exe.blockmap` | 차등 업데이트용 블록맵 (electron-builder 가 자동 생성) |
+| `release/latest.yml` | 업데이트 매니페스트 (electron-builder 가 자동 생성) |
+
+> 현재 앱에는 자동 업데이트 기능 (electron-updater) 이 들어 있지 않습니다. 위 두 파일은
+> 빌드 시 함께 생성될 뿐이며, 새 버전은 설치파일을 다시 실행해 업데이트합니다.
 | `release/win-unpacked/` | 압축 해제된 앱 폴더 — 설치 없이 바로 실행 / 디버그용 |
 
 `release/win-unpacked/WinSpot OMR Marker.exe` 를 직접 실행하면 설치 없이
@@ -184,16 +191,29 @@ electron/             Main process (Node)
 
 src/                  Renderer (React)
   components/
-    MainWindow.tsx       조합 리스트 + 버튼 패널
+    MainWindow.tsx       메인 창 (상단 정보 + 조합 리스트 + 버튼 패널)
+    CombinationList.tsx  조합 리스트 + 그룹 번호 배지
+    ButtonPanel.tsx      우측 버튼 패널
     SettingsView.tsx     인쇄 설정 + 미리보기
     ManualInputView.tsx  수동 입력 별도 창 (반자동 지원)
     MarkOverlay.tsx      미리보기 SVG 오버레이 (마크 위치 시각화)
+    ui/                  shadcn/ui 컴포넌트
+  hooks/
+    useCombinations.ts   조합 목록 · 선택 상태
+    useSettings.ts       설정 로드
+  ipc/
+    client.ts         preload API 래퍼
+  assets/
+    lotto-omr-card.png  좌표 측정용 OMR 카드 이미지
   types/
     index.ts          AppSettings 외 공유 타입
     coordinates.ts    게임별 best-fit 셀 좌표 + cellPosition 등 헬퍼
 
-resources/            앱 아이콘, OMR 카드 참조 이미지
-scripts/              측정 / 검증 스크립트
+resources/            앱 아이콘, OMR 카드 참조 이미지, 브랜드 이미지
+scripts/
+  run.mjs             ELECTRON_RUN_AS_NODE 해제 후 electron-vite 실행 (dev/preview)
+  verify-prd.mjs      OMR 카드 셀 좌표 측정 · 검증
+  measure-omr.mjs     게임별 첫 셀 위치 분석
 ```
 
 ---
