@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
 import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -469,11 +469,65 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
   );
 }
 
+/* ── 일치 번호 정렬 ── */
+
+const SORT_KEY = 'winspot.deep.sort';
+const SORTS = [
+  { key: 'ai', label: 'AI 순서', title: 'AI가 근거가 강하다고 본 순서', desc: false },
+  { key: 'evidence', label: '근거 개수', title: '한 번 더 누르면 순서가 반대로 바뀝니다', desc: true },
+  { key: 'num', label: '번호', title: '한 번 더 누르면 순서가 반대로 바뀝니다', desc: false },
+] as const;
+interface Sort {
+  key: (typeof SORTS)[number]['key'];
+  desc: boolean;
+}
+
+function loadSort(): Sort {
+  const [key, dir] = (localStorage.getItem(SORT_KEY) ?? '').split(':');
+  const found = SORTS.find((x) => x.key === key);
+  return found ? { key: found.key, desc: dir === 'desc' } : { key: 'ai', desc: false };
+}
+
+/** 값이 같으면 AI 순서를 지킨다 */
+function sortAgree(list: WinspotDeepAnalysis['content']['agree'], { key, desc }: Sort) {
+  if (key === 'ai') return list;
+  const value = (x: (typeof list)[number]) => (key === 'num' ? x.num : x.evidence.length);
+  return [...list].sort((a, b) => (desc ? value(b) - value(a) : value(a) - value(b)));
+}
+
+function SortButtons({ sort, onChange }: { sort: Sort; onChange: (s: Sort) => void }) {
+  return (
+    <div className="flex gap-1.5" role="group" aria-label="일치하는 번호 정렬">
+      {SORTS.map((s) => {
+        const on = sort.key === s.key;
+        const Arrow = sort.desc ? ArrowDown : ArrowUp;
+        return (
+          <ChoiceButton
+            key={s.key}
+            title={s.title}
+            selected={on}
+            className="flex items-center gap-1"
+            onClick={() => onChange({ key: s.key, desc: on && s.key !== 'ai' ? !sort.desc : s.desc })}
+          >
+            {s.label}
+            {on && s.key !== 'ai' && <Arrow className="h-3 w-3" aria-label={sort.desc ? '내림차순' : '오름차순'} />}
+          </ChoiceButton>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── 결과 ── */
 
 function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result: WinspotDeepResult | null; labelOf: (id: string) => string; nameOf: (key: string) => string }) {
   const c = a.content;
   const [selected, setSelected] = useState<number | null>(c.agree[0]?.num ?? null);
+  const [sort, setSort] = useState<Sort>(loadSort);
+  const changeSort = (next: Sort) => {
+    setSort(next);
+    localStorage.setItem(SORT_KEY, `${next.key}:${next.desc ? 'desc' : 'asc'}`);
+  };
   const maxEvidence = Math.max(1, ...c.agree.map((x) => x.evidence.length));
   const agree = c.agree.find((x) => x.num === selected);
   const conflict = c.conflict.find((x) => x.num === selected);
@@ -496,9 +550,12 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
       {result && <ResultCompare r={result} labelOf={labelOf} />}
 
       <div className="grid grid-cols-2 items-start gap-4">
-        <Panel title={`일치하는 번호 ${c.agree.length}개`} subtitle={c.size && c.agree.length < c.size ? `근거가 강한 순 · 조건에 맞는 번호가 ${c.size}개보다 적습니다` : '근거가 강한 순'}>
+        <Panel title={`일치하는 번호 ${c.agree.length}개`} right={<SortButtons sort={sort} onChange={changeSort} />}>
+          {!!c.size && c.agree.length < c.size && (
+            <p className="mb-2 text-[13px] text-muted-foreground">조건에 맞는 번호가 고른 {c.size}개보다 적습니다</p>
+          )}
           <div className="-mx-2 -mb-2">
-            {c.agree.map((x) => (
+            {sortAgree(c.agree, sort).map((x) => (
               <button
                 key={x.num}
                 type="button"
@@ -550,7 +607,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
           {c.conflict.length > 0 && (
             <Panel title={`엇갈리는 번호 ${c.conflict.length}개`} subtitle="조합에는 넣지 않습니다">
               <div className="flex flex-wrap gap-3">
-                {c.conflict.map((x) => (
+                {[...c.conflict].sort((p, q) => p.num - q.num).map((x) => (
                   <button
                     key={x.num}
                     type="button"
