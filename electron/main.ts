@@ -408,12 +408,13 @@ function registerIpc() {
   });
 
   // 심층 분석 시작 (서버가 바로 응답하고 뒤에서 계속 만든다. 진행 상황은 winspot:get 으로 확인)
-  ipcMain.handle('winspot:deep-start', async (_event, inning: unknown, categories: unknown, size: unknown) => {
+  ipcMain.handle('winspot:deep-start', async (_event, inning: unknown, categories: unknown, size: unknown, presets: unknown) => {
     if (!Array.isArray(categories)) return { ok: false, error: '카테고리를 골라 주세요.' };
     return apiPost('/api/app/deep', {
       inning: typeof inning === 'number' ? inning : null,
       categories,
       ...(typeof size === 'number' ? { size } : {}),
+      ...(Array.isArray(presets) ? { presets } : {}),
     });
   });
 

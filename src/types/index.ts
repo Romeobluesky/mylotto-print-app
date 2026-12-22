@@ -122,7 +122,7 @@ export interface ApiBridge {
   /** 회차 AI 브리핑 생성 (저장된 것이 있으면 그대로, force 면 다시) */
   winspotGenerateBriefing: (inning: number | null, force: boolean) => Promise<WinspotResult<WinspotBriefingResponse>>;
   /** 실제 인쇄한 조합을 복기용으로 기록 (로그인 상태일 때만) */
-  winspotStartDeep: (inning: number | null, categories: string[], size?: number) => Promise<WinspotResult<WinspotDeepResponse>>;
+  winspotStartDeep: (inning: number | null, categories: string[], size?: number, presets?: string[]) => Promise<WinspotResult<WinspotDeepResponse>>;
   winspotRecordPrints: (combos: number[][]) => Promise<WinspotResult<{ inning: number; count: number }>>;
   /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
   winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
@@ -397,6 +397,8 @@ export interface WinspotDeepContent {
   passedCount: number | null;
   /** 고른 일치 번호 개수. 근거가 모자라면 agree 가 더 적을 수 있다 (예전 분석에는 없음) */
   size?: number;
+  /** 고른 고정수 지표. 없으면 전체 (예전 분석) */
+  presets?: string[];
   /** 추첨이 끝난 뒤에 만든 복습 분석 */
   practice?: boolean;
 }
@@ -421,7 +423,8 @@ interface WinspotDeepScore {
 
 /** 심층 분석과 실제 추첨 결과 비교 */
 export interface WinspotDeepResult {
-  draw: { numbers: number[]; bonus: number | null; date: string | null };
+  /** 보너스 번호는 분석에서 제외하므로 다루지 않는다 */
+  draw: { numbers: number[]; date: string | null };
   agree: WinspotDeepScore;
   conflict: WinspotDeepScore;
   winners: { num: number; place: 'agree' | 'conflict' | 'none'; signals: string[] }[];
@@ -445,6 +448,8 @@ export interface WinspotDeepResponse {
   categories: WinspotCategory[];
   /** 고를 수 있는 일치 번호 개수 (예전 서버는 보내지 않는다) */
   sizes?: number[];
+  /** 고정수 분석 지표 (예전 서버는 보내지 않는다) */
+  presets?: { key: string; name: string; desc: string }[];
   groups: { id: string; label: string }[];
 }
 

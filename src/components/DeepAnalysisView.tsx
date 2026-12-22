@@ -20,22 +20,24 @@ const STORAGE_KEY = 'winspot.deep.categories';
 const DEFAULT_KEYS = ['carryover', 'consecutive', 'extinction', 'position', 'frequency', 'unseen', 'enddigit'];
 const SIZE_KEY = 'winspot.deep.size';
 const DEFAULT_SIZE = 15;
+const PRESET_KEY = 'winspot.deep.presets';
 const POLL_MS = 4000;
 
-function loadSelection(): string[] {
+function loadKeys<T>(storageKey: string, fallback: T): string[] | T {
   try {
-    const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as unknown;
-    return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : DEFAULT_KEYS;
+    const v = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as unknown;
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : fallback;
   } catch {
-    return DEFAULT_KEYS;
+    return fallback;
   }
 }
+const toggled = (keys: string[], key: string) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]);
 
 /* ── 카테고리 선택 ── */
 
 /** 서버가 고른 카테고리와 상관없이 항상 넣는 주력 지표 */
 const MAIN_INDICATORS = [
-  { name: '고정수 분석', desc: 'HOT/COOL 6가지 중심' },
+  { name: '고정수 분석', desc: '지표별 HOT/COOL. 볼 지표는 아래에서 고릅니다' },
   { name: '통계 A/B/C', desc: '출현이격의 평균과 표준편차로 나눈 그룹' },
   { name: '홀짝추세', desc: '자리별 홀짝 · 저고 흐름과 예측' },
 ];
@@ -44,14 +46,19 @@ function CategoryPicker({
   categories,
   selected,
   onChange,
+  presets,
+  selectedPresets,
+  onPresetsChange,
   disabled,
 }: {
   categories: WinspotCategory[];
   selected: string[];
   onChange: (keys: string[]) => void;
+  presets: NonNullable<WinspotDeepResponse['presets']>;
+  selectedPresets: string[];
+  onPresetsChange: (keys: string[]) => void;
   disabled: boolean;
 }) {
-  const toggle = (key: string) => onChange(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
   return (
     <div className="space-y-2">
       <div className="mb-3 grid grid-cols-[96px_1fr] items-start gap-2 border-b pb-3">
@@ -69,6 +76,31 @@ function CategoryPicker({
           ))}
           <li className="ml-1 text-[13px] text-muted-foreground">항상 포함</li>
         </ul>
+        {presets.length > 0 && (
+          <>
+            <span className="pt-1.5 text-[13px] text-muted-foreground">고정수 지표</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {presets.map((p) => (
+                <ChoiceButton
+                  key={p.key}
+                  title={p.desc}
+                  selected={selectedPresets.includes(p.key)}
+                  disabled={disabled}
+                  onClick={() => onPresetsChange(toggled(selectedPresets, p.key))}
+                >
+                  {p.name}
+                </ChoiceButton>
+              ))}
+              {selectedPresets.length > 0 && (
+                <span className="ml-1 text-[13px] text-muted-foreground">
+                  {selectedPresets.length === 1
+                    ? '이 지표의 HOT·COOL을 봅니다'
+                    : `고른 ${selectedPresets.length}개 중 ${Math.ceil(selectedPresets.length / 2)}개 이상에서 잡힌 번호를 봅니다`}
+                </span>
+              )}
+            </div>
+          </>
+        )}
       </div>
       {(
         [
@@ -87,7 +119,7 @@ function CategoryPicker({
                   title={c.desc}
                   selected={selected.includes(c.key)}
                   disabled={disabled}
-                  onClick={() => toggle(c.key)}
+                  onClick={() => onChange(toggled(selected, c.key))}
                 >
                   {c.name}
                 </ChoiceButton>
@@ -215,12 +247,6 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
           {r.draw.numbers.map((n) => (
             <Ball key={n} n={n} size="lg" />
           ))}
-          {r.draw.bonus !== null && (
-            <>
-              <span className="px-0.5 text-muted-foreground">+</span>
-              <Ball n={r.draw.bonus} size="lg" />
-            </>
-          )}
         </div>
         <p className="text-sm">
           일치하는 번호 {r.agree.size}개 중 <b className="text-lg font-semibold tabular-nums">{r.agree.hits.length}개</b> 적중
@@ -419,7 +445,7 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
                   <div key={x.numbers.join('-')} className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2">
                     <div className="flex gap-2">
                       {x.numbers.map((n) => (
-                        <Ball key={n} n={n} size="sm" state={draw.numbers.includes(n) ? 'hit' : draw.bonus === n ? 'bonus' : 'miss'} />
+                        <Ball key={n} n={n} size="sm" state={draw.numbers.includes(n) ? 'hit' : 'miss'} />
                       ))}
                     </div>
                     <span className={cn('ml-auto text-[13px] tabular-nums', hitsOf(x.numbers) >= 3 ? 'font-semibold' : 'text-muted-foreground')}>
@@ -452,7 +478,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
   const agree = c.agree.find((x) => x.num === selected);
   const conflict = c.conflict.find((x) => x.num === selected);
   const draw = result?.draw ?? null;
-  const stateOf = (n: number) => (!draw ? 'plain' : draw.numbers.includes(n) ? 'hit' : draw.bonus === n ? 'bonus' : 'miss');
+  const stateOf = (n: number) => (!draw ? 'plain' : draw.numbers.includes(n) ? 'hit' : 'miss');
 
   return (
     <div className="space-y-4">
@@ -573,7 +599,7 @@ export function DeepAnalysisView() {
   const [data, setData] = useState<WinspotDeepResponse | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
-  const [selected, setSelected] = useState<string[]>(loadSelection);
+  const [selected, setSelected] = useState<string[]>(() => loadKeys(STORAGE_KEY, DEFAULT_KEYS));
   const [size, setSize] = useState(() => Number(localStorage.getItem(SIZE_KEY)) || DEFAULT_SIZE);
   const [open, setOpen] = useState(false);
 
@@ -627,13 +653,23 @@ export function DeepAnalysisView() {
   const sizes = data?.sizes ?? [];
   const pickedSize = sizes.includes(size) ? size : sizes[0];
 
+  /** 고정수 지표. null = 아직 고른 적 없음(전체) */
+  const [presetKeys, setPresetKeys] = useState<string[] | null>(() => loadKeys(PRESET_KEY, null));
+  const changePresets = (keys: string[]) => {
+    setPresetKeys(keys);
+    localStorage.setItem(PRESET_KEY, JSON.stringify(keys));
+  };
+  const presets = data?.presets ?? [];
+  const pickedPresets = presets.filter((p) => !presetKeys || presetKeys.includes(p.key)).map((p) => p.key);
+  const noPreset = presets.length > 0 && pickedPresets.length === 0;
+
   const known = useMemo(() => new Set(data?.categories.map((c) => c.key) ?? []), [data]);
   const picked = selected.filter((k) => known.has(k));
 
   const start = async () => {
     setStarting(true);
     setError('');
-    const r = await ipc.winspotStartDeep(inning, picked, pickedSize);
+    const r = await ipc.winspotStartDeep(inning, picked, pickedSize, presets.length > 0 ? pickedPresets : undefined);
     setStarting(false);
     if (inning !== current.current) return;
     if (r.ok) {
@@ -662,6 +698,7 @@ export function DeepAnalysisView() {
   const labels = new Map(data.groups.map((x) => [x.id, x.label]));
   const names = new Map(data.categories.map((x) => [x.key, x.name]));
   const nameOf = (k: string) => names.get(k) ?? k;
+  const presetName = (k: string) => presets.find((p) => p.key === k)?.name.replace(/ 중심$|\(.*\)$/, '') ?? k;
   const a = data.analysis;
   const pickerOpen = open || !a;
   const locked = running || starting || other !== null;
@@ -684,7 +721,9 @@ export function DeepAnalysisView() {
                 </Chip>
                 {past && <Chip>{a.content.practice ? '복습 분석' : '추첨 전에 한 분석'}</Chip>}
                 <span title={a.categories.map(nameOf).join(', ')}>
-                  주력 지표 + 카테고리 {a.categories.length}개로 {new Date(a.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}에 분석
+                  주력 지표
+                  {a.content.presets && a.content.presets.length < presets.length && `(고정수 ${a.content.presets.map(presetName).join(', ')})`} + 카테고리{' '}
+                  {a.categories.length}개로 {new Date(a.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}에 분석
                 </span>
               </>
             ) : (
@@ -706,7 +745,15 @@ export function DeepAnalysisView() {
 
       {(pickerOpen || running) && (
         <Panel>
-          <CategoryPicker categories={data.categories} selected={picked} onChange={change} disabled={locked} />
+          <CategoryPicker
+            categories={data.categories}
+            selected={picked}
+            onChange={change}
+            presets={presets}
+            selectedPresets={pickedPresets}
+            onPresetsChange={changePresets}
+            disabled={locked}
+          />
           {pickedSize !== undefined && <SizePicker sizes={sizes} size={pickedSize} onChange={changeSize} disabled={locked} />}
           <div className="mt-4 flex items-center gap-3 border-t pt-4">
             <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -717,11 +764,13 @@ export function DeepAnalysisView() {
                   ? `${other}회를 분석하고 있습니다. 끝나면 시작할 수 있습니다.`
                   : !data.aiReady
                   ? 'WinSpot 서버에 AI 키가 설정되지 않았습니다.'
+                  : noPreset
+                    ? '고정수 지표를 1개 이상 골라 주세요.'
                   : picked.length === 0
                     ? '카테고리를 1개 이상 골라 주세요.'
                     : `주력 지표에 카테고리 ${picked.length}개를 더해 봅니다. AI 사용료가 조금 듭니다.`}
             </span>
-            <Button size="sm" className="ml-auto" onClick={() => void start()} disabled={locked || picked.length === 0 || !data.aiReady}>
+            <Button size="sm" className="ml-auto" onClick={() => void start()} disabled={locked || picked.length === 0 || noPreset || !data.aiReady}>
               분석 시작
             </Button>
           </div>
