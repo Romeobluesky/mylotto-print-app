@@ -47,6 +47,34 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 224.3 76.3% 48%;
   }
+
+  /* WinSpot 분석 창 전용: 배경 < 카드 순으로 밝아지고, 강조색은 하나만 쓴다 */
+  .winspot {
+    --background: 220 16% 7%;
+    --foreground: 220 18% 93%;
+    --card: 220 15% 12%;
+    --card-foreground: 220 18% 93%;
+    --popover: 220 15% 14%;
+    --popover-foreground: 220 18% 93%;
+    --primary: 241 73% 63%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 13% 18%;
+    --secondary-foreground: 220 18% 93%;
+    --muted: 220 13% 18%;
+    --muted-foreground: 218 11% 67%;
+    --accent: 220 13% 20%;
+    --accent-foreground: 220 18% 93%;
+    --destructive: 0 85% 72%;
+    --destructive-foreground: 0 60% 12%;
+    --border: 220 13% 19%;
+    --input: 220 12% 28%;
+    --ring: 241 90% 76%;
+    --radius: 0.625rem;
+    color-scheme: dark;
+    /* 한글을 낱말 단위로 줄바꿈 */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
 }
 
 @layer base {

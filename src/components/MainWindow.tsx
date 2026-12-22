@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react';
+import { LogOut, Trash2 } from 'lucide-react';
 import { ButtonPanel } from './ButtonPanel';
 import { CombinationList } from './CombinationList';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
 import { useCombinations } from '@/hooks/useCombinations';
 import { useSettings } from '@/hooks/useSettings';
 import { ipc } from '@/ipc/client';
@@ -93,6 +86,32 @@ export function MainWindow() {
     if (checked) selectAll();
     else clearSelection();
   }
+
+  const confirmContent: ConfirmContent | null =
+    confirmKind === 'selected'
+      ? {
+          icon: Trash2,
+          title: `선택한 조합 ${selectedIds.size}개를 삭제할까요?`,
+          description: '목록에서 지워지며 되돌릴 수 없습니다.',
+          confirmLabel: '삭제',
+          danger: true,
+        }
+      : confirmKind === 'all'
+        ? {
+            icon: Trash2,
+            title: `조합 ${items.length}개를 모두 삭제할까요?`,
+            description: '목록이 비워지며 되돌릴 수 없습니다.',
+            confirmLabel: '모두 삭제',
+            danger: true,
+          }
+        : confirmKind === 'exit'
+          ? {
+              icon: LogOut,
+              title: '프로그램을 종료할까요?',
+              description: `${APP_NAME}를 닫습니다.`,
+              confirmLabel: '종료',
+            }
+          : null;
 
   function handleConfirm() {
     if (confirmKind === 'selected') {
@@ -181,28 +200,7 @@ export function MainWindow() {
         </span>
       </footer>
 
-      <Dialog open={confirmKind !== null} onOpenChange={(o) => !o && setConfirmKind(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>
-              {confirmKind === 'exit' ? '종료 확인' : '삭제 확인'}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmKind === 'selected' && '선택한 조합을 삭제 하시겠습니까?'}
-              {confirmKind === 'all' && '전체 조합을 삭제 하시겠습니까?'}
-              {confirmKind === 'exit' && `${APP_NAME}를 종료하시겠습니까?`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setConfirmKind(null)}>
-              취소
-            </Button>
-            <Button variant="destructive" size="sm" onClick={handleConfirm}>
-              {confirmKind === 'exit' ? '종료' : '삭제'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog content={confirmContent} onCancel={() => setConfirmKind(null)} onConfirm={handleConfirm} />
     </div>
   );
 }

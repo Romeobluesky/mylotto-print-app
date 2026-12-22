@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn } from '@/lib/utils';
+import { Ball, Chip, ChoiceButton, ballClass } from './analysis/ui';
 
 /**
  * AI 분석 비서 화면 (2단계)
@@ -43,18 +44,10 @@ const QUICK_PROMPTS = [
 
 const uid = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
-function ballClass(n: number): string {
-  if (n <= 10) return 'bg-amber-400 text-white';
-  if (n <= 20) return 'bg-sky-500 text-white';
-  if (n <= 30) return 'bg-rose-500 text-white';
-  if (n <= 40) return 'bg-slate-500 text-white';
-  return 'bg-emerald-500 text-white';
-}
-
 /* 아주 단순한 마크다운: **굵게**, 줄머리 '- ' 목록 */
 function RichText({ text }: { text: string }) {
   return (
-    <div className="space-y-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed">
+    <div className="space-y-1 whitespace-pre-wrap break-words text-sm leading-relaxed">
       {text.split('\n').map((line, i) => {
         const bullet = /^\s*[-•]\s+/.test(line);
         const body = line.replace(/^\s*[-•]\s+/, '');
@@ -154,12 +147,12 @@ function IndicatorPicker({
 
   if (options.length === 0) return null;
   return (
-    <div className="mb-3 space-y-1.5 rounded border bg-muted/30 p-2">
-      <div className="text-[11px] font-semibold">통계지표로 채우기</div>
+    <div className="mb-4 space-y-2 rounded-lg bg-muted/50 p-3">
+      <div className="text-[13px] font-medium">통계지표로 채우기</div>
       <select
         value={source}
         onChange={(e) => setSource(e.target.value)}
-        className="h-7 w-full rounded border bg-background px-1.5 text-xs"
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px]"
       >
         <option value="">선택 안 함</option>
         {options.map((o) => (
@@ -168,26 +161,26 @@ function IndicatorPicker({
           </option>
         ))}
       </select>
-      <div className="flex items-center gap-1.5 text-[11px]">
+      <div className="flex items-center gap-1.5 text-xs">
         {isPreset && (
           <>
             <span className="text-muted-foreground">HOT</span>
-            <Input value={hotN} onChange={(e) => setHotN(e.target.value)} className="h-6 w-10 px-1 text-xs" />
+            <Input value={hotN} onChange={(e) => setHotN(e.target.value)} className="h-6 w-10 px-1 text-[13px]" />
             <span className="text-muted-foreground">COOL</span>
-            <Input value={coolN} onChange={(e) => setCoolN(e.target.value)} className="h-6 w-10 px-1 text-xs" />
+            <Input value={coolN} onChange={(e) => setCoolN(e.target.value)} className="h-6 w-10 px-1 text-[13px]" />
           </>
         )}
         <Button
           size="sm"
           variant="outline"
-          className="ml-auto h-6 px-2 text-[11px]"
+          className="ml-auto h-7 px-2.5 text-xs"
           onClick={apply}
           disabled={!source}
         >
           번호판에 올리기
         </Button>
       </div>
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         고정수 중심은 그 중심의 점수가 강한 순(HOT 높은 순, COOL 낮은 순)으로 뽑습니다.
       </p>
     </div>
@@ -274,7 +267,7 @@ export function AiAssistant({
         } else if (ev.type === 'error') {
           m.error = ev.message;
           m.pending = false;
-        }
+        } else if (ev.type === 'end') m.pending = false;
         next[next.length - 1] = m;
         return next;
       });
@@ -285,7 +278,8 @@ export function AiAssistant({
         setCells(Object.fromEntries(ev.payload.numbers.map((n) => [n, 'pool' as CellState])));
       }
       if (ev.type === 'combinations') showResult(ev.payload);
-      if (ev.type === 'done' || ev.type === 'error') {
+      // end 는 done/error 없이 끊긴 경우의 정리용. invoke 의 응답은 이벤트보다 먼저 올 수 있어 기준으로 쓰지 않는다
+      if (ev.type === 'done' || ev.type === 'error' || ev.type === 'end') {
         setActiveRequest(null);
         void loadUsage();
       }
@@ -315,9 +309,6 @@ export function AiAssistant({
         ? `[사용자가 번호판을 수정함 — 풀: ${pool.join(', ')}${fixed.length ? ` / 고정: ${fixed.join(', ')}` : ''}]\n`
         : '';
     await ipc.aiChat(requestId, boardNote + msg, conversationId);
-    // 스트림이 이벤트 없이 끝난 경우 정리
-    setMessages((prev) => prev.map((m) => (m.id === requestId && m.pending ? { ...m, pending: false } : m)));
-    if (activeRef.current === requestId) setActiveRequest(null);
   };
 
   const stop = () => {
@@ -384,22 +375,22 @@ export function AiAssistant({
     <button
       type="button"
       onClick={() => void copy(k, text)}
-      className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
       title="클립보드에 복사"
     >
-      {copiedKey === k ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+      {copiedKey === k ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
       {copiedKey === k ? '복사됨' : (label ?? '복사')}
     </button>
   );
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[1fr_360px]">
+    <div className="grid h-full min-h-0 grid-cols-[1fr_420px]">
       {/* ── 대화 ── */}
       <div className="flex min-h-0 flex-col border-r">
         <div ref={listRef} className="flex-1 space-y-3 overflow-auto p-4">
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-              <Sparkles className="h-6 w-6 text-indigo-500" />
+              <Sparkles className="h-6 w-6 text-primary" />
               <p className="text-sm text-muted-foreground">
                 WinSpot 통계를 바탕으로 번호를 추리고 조합을 만듭니다.
                 <br />
@@ -411,7 +402,7 @@ export function AiAssistant({
                     key={q}
                     type="button"
                     onClick={() => void send(q)}
-                    className="rounded-full border px-3 py-1 text-xs hover:bg-muted"
+                    className="rounded-lg border px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     {q}
                   </button>
@@ -425,7 +416,7 @@ export function AiAssistant({
                 <span className="opacity-0 transition-opacity group-hover:opacity-100">
                   <CopyButton k={m.id} text={m.text} />
                 </span>
-                <div className="max-w-[80%] select-text whitespace-pre-wrap rounded-lg bg-indigo-600 px-3 py-2 text-[13px] text-white">
+                <div className="max-w-[80%] select-text whitespace-pre-wrap rounded-xl bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
                   {m.text}
                 </div>
               </div>
@@ -434,30 +425,30 @@ export function AiAssistant({
                 {m.tools.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {m.tools.map((t, i) => (
-                      <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                        <Check className="h-2.5 w-2.5" />
+                      <Chip key={i}>
+                        <Check className="h-3 w-3" />
                         {t}
-                      </span>
+                      </Chip>
                     ))}
                   </div>
                 )}
                 {m.text && (
-                  <div className="select-text rounded-lg border bg-background px-3 py-2">
+                  <div className="select-text rounded-xl bg-card px-4 py-3">
                     <RichText text={m.text} />
                   </div>
                 )}
                 {m.pending && (
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     {m.tools.length ? `${m.tools[m.tools.length - 1]} 중…` : '분석 중…'}
                   </div>
                 )}
-                {m.error && <p className="text-xs text-destructive">{m.error}</p>}
+                {m.error && <p className="text-[13px] text-destructive">{m.error}</p>}
                 {(m.usage || (!m.pending && m.text)) && (
                   <div className="flex items-center gap-2">
                     {!m.pending && m.text && <CopyButton k={m.id} text={m.text} />}
                     {m.usage && (
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         토큰 입력 {m.usage.inputTokens.toLocaleString()} · 캐시 {m.usage.cacheReadTokens.toLocaleString()} · 출력{' '}
                         {m.usage.outputTokens.toLocaleString()}
                       </span>
@@ -470,14 +461,14 @@ export function AiAssistant({
         </div>
 
         <form
-          className="border-t bg-background p-3"
+          className="px-4 pb-3 pt-1"
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
           }}
         >
           {/* 카카오톡처럼 입력란 하나 안에 도구 버튼과 전송 버튼을 함께 둔다 */}
-          <div className="flex flex-col rounded-2xl border bg-muted/30 transition-colors focus-within:border-indigo-500 focus-within:bg-background">
+          <div className="flex flex-col rounded-xl border border-input bg-card transition-colors focus-within:border-primary">
             <textarea
               ref={inputRef}
               value={input}
@@ -493,7 +484,7 @@ export function AiAssistant({
               }}
               placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)"
               rows={1}
-              className="max-h-40 min-h-[40px] w-full resize-none bg-transparent px-4 pt-3 text-[13px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
+              className="max-h-40 min-h-[40px] w-full resize-none bg-transparent px-4 pt-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
             />
             <div className="flex items-center gap-0.5 px-2 pb-2">
               <button
@@ -511,15 +502,15 @@ export function AiAssistant({
                 title="대화 전체 복사"
                 className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
               >
-                {copiedKey === '__all' ? <Check className="h-4 w-4 text-emerald-600" /> : <ClipboardCopy className="h-4 w-4" />}
+                {copiedKey === '__all' ? <Check className="h-4 w-4 text-emerald-300" /> : <ClipboardCopy className="h-4 w-4" />}
               </button>
-              {copiedKey === '__all' && <span className="text-[10px] text-emerald-600">대화를 복사했습니다</span>}
+              {copiedKey === '__all' && <span className="text-xs text-emerald-300">대화를 복사했습니다</span>}
               {busy ? (
                 <button
                   type="button"
                   onClick={stop}
                   title="중단"
-                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-xs font-medium hover:bg-muted/70"
+                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-[13px] font-medium hover:bg-muted/70"
                 >
                   <Square className="h-3 w-3 fill-current" />
                   중단
@@ -529,7 +520,7 @@ export function AiAssistant({
                   type="submit"
                   disabled={!input.trim()}
                   title="전송 (Enter)"
-                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:bg-muted disabled:text-muted-foreground"
+                  className="ml-auto flex h-8 items-center gap-1 rounded-full bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground"
                 >
                   <Send className="h-3.5 w-3.5" />
                   전송
@@ -538,8 +529,9 @@ export function AiAssistant({
             </div>
           </div>
           {usage && (
-            <p className="mt-1.5 px-2 text-[10px] text-muted-foreground" title={usage.note}>
-              {usage.month.replace('-', '년 ')}월 AI 사용: 대화 {usage.chat.turns}회 · 브리핑 {usage.briefing.count}회 · 약{' '}
+            <p className="mt-1.5 px-2 text-xs text-muted-foreground" title={usage.note}>
+              {usage.month.replace('-', '년 ')}월 AI 사용: 대화 {usage.chat.turns}회 · 브리핑 {usage.briefing.count}회
+              {usage.deep ? ` · 심층 분석 ${usage.deep.count}회` : ''} · 약{' '}
               {usage.totalKrw.toLocaleString()}원 (${usage.totalUsd.toFixed(2)}, 추정)
             </p>
           )}
@@ -547,10 +539,10 @@ export function AiAssistant({
       </div>
 
       {/* ── 번호판 · 조합 ── */}
-      <aside className="flex min-h-0 flex-col overflow-auto bg-background p-4">
+      <aside className="flex min-h-0 flex-col overflow-auto bg-card p-5">
         <div className="mb-2 flex items-baseline justify-between">
-          <h3 className="text-sm font-bold">번호판</h3>
-          <span className="text-[11px] text-muted-foreground">
+          <h3 className="text-[15px] font-semibold">번호판</h3>
+          <span className="text-xs text-muted-foreground">
             풀 {pool.length}개{fixed.length ? ` · 고정 ${fixed.length}` : ''}
             {pool.length > 0 && (
               <span className="ml-1">
@@ -568,8 +560,8 @@ export function AiAssistant({
             setPickNote(`${label} → ${picked.numbers.length}개`);
           }}
         />
-        {pickNote && <p className="mb-1.5 text-[10px] text-indigo-600">{pickNote}</p>}
-        <div className="grid grid-cols-9 gap-1">
+        {pickNote && <p className="mb-1.5 text-xs text-foreground">{pickNote}</p>}
+        <div className="grid grid-cols-9 gap-1.5">
           {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
             const st = cells[n] ?? 'none';
             return (
@@ -579,10 +571,10 @@ export function AiAssistant({
                 onClick={() => toggleCell(n)}
                 title={reasonOf.get(n) ?? undefined}
                 className={cn(
-                  'relative flex h-8 items-center justify-center rounded text-xs font-semibold tabular-nums',
+                  'relative flex h-8 items-center justify-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-semibold tabular-nums',
                   st === 'none' && 'bg-muted text-muted-foreground hover:bg-muted/70',
                   st !== 'none' && ballClass(n),
-                  st === 'fixed' && 'ring-2 ring-offset-1 ring-indigo-600',
+                  st === 'fixed' && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
                 )}
               >
                 {n}
@@ -590,17 +582,17 @@ export function AiAssistant({
             );
           })}
         </div>
-        <p className="mt-1.5 text-[10px] text-muted-foreground">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           클릭: 풀에 넣기 → 고정 → 빼기. AI 가 제안한 번호에 마우스를 올리면 근거가 보입니다.
         </p>
         {pool.length > 0 && (
-          <button type="button" className="mt-1 self-start text-[10px] text-muted-foreground underline" onClick={() => setCells({})}>
+          <button type="button" className="mt-1 self-start text-xs text-muted-foreground underline" onClick={() => setCells({})}>
             번호판 비우기
           </button>
         )}
 
         {proposal && proposal.replaced.length > 0 && (
-          <div className="mt-3 rounded border bg-muted/40 p-2 text-[11px]">
+          <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs">
             <b>AI 교체</b>
             {proposal.replaced.map((r, i) => (
               <div key={i}>
@@ -611,12 +603,12 @@ export function AiAssistant({
         )}
 
         <div className="mt-4 space-y-2 border-t pt-3">
-          <h3 className="text-sm font-bold">조합 생성</h3>
-          <div className="flex items-center gap-2 text-xs">
+          <h3 className="text-[15px] font-semibold">조합 생성</h3>
+          <div className="flex items-center gap-2 text-[13px]">
             <span className="w-16 text-muted-foreground">조합 수</span>
-            <Input value={count} onChange={(e) => setCount(e.target.value)} className="h-7 w-16 text-xs" />
+            <Input value={count} onChange={(e) => setCount(e.target.value)} className="h-7 w-16 text-[13px]" />
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-[13px]">
             <span className="w-16 text-muted-foreground">홀짝추세</span>
             {(
               [
@@ -625,22 +617,19 @@ export function AiAssistant({
                 ['full', '홀짝+저고'],
               ] as [RuleMode, string][]
             ).map(([k, label]) => (
-              <button
+              <ChoiceButton
                 key={k}
-                type="button"
+                selected={ruleMode === k}
                 onClick={() => setRuleMode(k)}
                 disabled={k !== 'off' && !oddeven}
-                className={cn(
-                  'rounded border px-2 py-0.5 text-[11px]',
-                  ruleMode === k ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
-                )}
+                className="px-2 py-0.5 text-xs"
               >
                 {label}
-              </button>
+              </ChoiceButton>
             ))}
           </div>
           {oddeven && ruleMode !== 'off' && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               적용 패턴: {rulesFor(ruleMode, oddeven)?.join(' · ')}
             </p>
           )}
@@ -648,14 +637,14 @@ export function AiAssistant({
             {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
             번호판으로 조합 만들기
           </Button>
-          {genError && <p className="text-xs text-destructive">{genError}</p>}
+          {genError && <p className="text-[13px] text-destructive">{genError}</p>}
         </div>
 
         {result && (
           <div className="mt-4 space-y-2 border-t pt-3">
             <div className="flex items-baseline justify-between">
-              <h3 className="text-sm font-bold">생성 결과</h3>
-              <span className="text-[11px] text-muted-foreground">
+              <h3 className="text-[15px] font-semibold">생성 결과</h3>
+              <span className="text-xs text-muted-foreground">
                 {result.totalCombinations.toLocaleString()}개 중 {result.passedCount.toLocaleString()}개 통과
                 {checked.size > 0 && (
                   <span className="ml-1">
@@ -672,7 +661,7 @@ export function AiAssistant({
               </span>
             </div>
             {result.combinations.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 조건을 통과한 조합이 없습니다. 홀짝추세를 완화하거나 풀을 늘려 보세요.
               </p>
             ) : (
@@ -693,12 +682,10 @@ export function AiAssistant({
                     />
                     <div className="flex gap-0.5">
                       {c.numbers.map((n) => (
-                        <span key={n} className={cn('flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold', ballClass(n))}>
-                          {n}
-                        </span>
+                        <Ball key={n} n={n} size="sm" />
                       ))}
                     </div>
-                    <span className="ml-auto text-[10px] tabular-nums text-muted-foreground">
+                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                       합 {c.sum} · AC {c.ac} · {c.oddEven.odd}:{c.oddEven.even}
                     </span>
                   </label>
@@ -706,7 +693,7 @@ export function AiAssistant({
               </div>
             )}
             {Object.keys(result.blockedBy).length > 0 && (
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 차단: {Object.entries(result.blockedBy).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(' · ')}
               </p>
             )}
@@ -720,7 +707,7 @@ export function AiAssistant({
                 </Button>
               </div>
             )}
-            {addedMsg && <p className="text-xs text-emerald-600">{addedMsg}</p>}
+            {addedMsg && <p className="text-[13px] text-emerald-300">{addedMsg}</p>}
           </div>
         )}
       </aside>

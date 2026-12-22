@@ -13,6 +13,7 @@ import type {
   WinspotStatus,
   WinspotPickRequest,
   WinspotBriefingResponse,
+  WinspotDeepResponse,
 } from '@shared/index';
 
 function bridge(): ApiBridge {
@@ -43,11 +44,14 @@ export const ipc = {
   winspotLogin: (serverUrl: string, username: string, password: string) =>
     bridge().winspotLogin(serverUrl, username, password),
   winspotLogout: (): Promise<WinspotStatus> => bridge().winspotLogout(),
+  winspotSetPhoto: (photo: string | null): Promise<WinspotResult<WinspotStatus>> => bridge().winspotSetPhoto(photo),
   winspotGet: <T,>(path: string): Promise<WinspotResult<T>> => bridge().winspotGet<T>(path),
   winspotGenerate: (req: WinspotGenerateRequest): Promise<WinspotResult<WinspotGenerateResult>> =>
     bridge().winspotGenerate(req),
   winspotGenerateBriefing: (inning: number | null, force: boolean): Promise<WinspotResult<WinspotBriefingResponse>> =>
     bridge().winspotGenerateBriefing(inning, force),
+  winspotStartDeep: (inning: number | null, categories: string[]): Promise<WinspotResult<WinspotDeepResponse>> =>
+    bridge().winspotStartDeep(inning, categories),
   winspotRecordPrints: (combos: number[][]): Promise<WinspotResult<{ inning: number; count: number }>> =>
     bridge().winspotRecordPrints(combos),
   winspotRecordPicks: (req: WinspotPickRequest): Promise<WinspotResult<{ id: number; inning: number }>> =>

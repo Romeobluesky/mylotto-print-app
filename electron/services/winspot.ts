@@ -19,11 +19,13 @@ interface WinspotStoreShape {
   userName: string;
   /** safeStorage 로 암호화한 refresh 토큰 (base64) */
   refreshTokenEnc: string;
+  /** 프로필 사진 (이 PC 에만 저장). 키 = 서버 주소 + 사용자 이름, 값 = data URL. 로그아웃해도 남긴다 */
+  photos: Record<string, string>;
 }
 
 const store = new Store<WinspotStoreShape>({
   name: 'winspot',
-  defaults: { serverUrl: DEFAULT_SERVER_URL, userName: '', refreshTokenEnc: '' },
+  defaults: { serverUrl: DEFAULT_SERVER_URL, userName: '', refreshTokenEnc: '', photos: {} },
 });
 
 let accessToken: string | null = null;
@@ -199,12 +201,41 @@ function refreshFailure(r: RefreshResult): { ok: false; error: string; needLogin
     : { ok: false, error: NETWORK_ERROR };
 }
 
+const photoKey = () => `${store.get('serverUrl')}|${store.get('userName')}`;
+/** 렌더러가 256px 로 줄여 보내므로 보통 수십 KB. 그보다 훨씬 크면 잘못된 요청으로 본다 */
+const MAX_PHOTO_LENGTH = 500_000;
+
 export function getStatus(): WinspotStatus {
+  const loggedIn = !!accessToken || !!loadRefreshToken();
   return {
     serverUrl: store.get('serverUrl'),
-    loggedIn: !!accessToken || !!loadRefreshToken(),
+    loggedIn,
     userName: store.get('userName') || null,
+    photo: loggedIn ? (store.get('photos')[photoKey()] ?? null) : null,
   };
+}
+
+/** 프로필 사진 저장. null 이면 삭제 */
+export function setPhoto(photo: unknown): WinspotResult<WinspotStatus> {
+  if (!getStatus().loggedIn) return { ok: false, error: '로그인이 필요합니다.', needLogin: true };
+  const photos = { ...store.get('photos') };
+  if (photo === null) {
+    delete photos[photoKey()];
+  } else if (
+    typeof photo === 'string' &&
+    photo.length <= MAX_PHOTO_LENGTH &&
+    /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo)
+  ) {
+    photos[photoKey()] = photo;
+  } else {
+    return { ok: false, error: '사진 형식이 올바르지 않습니다.' };
+  }
+  try {
+    store.set('photos', photos);
+  } catch {
+    return { ok: false, error: '사진을 저장하지 못했습니다.' };
+  }
+  return { ok: true, data: getStatus() };
 }
 
 export async function login(serverUrl: string, username: string, password: string): Promise<WinspotResult<WinspotStatus>> {

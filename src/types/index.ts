@@ -107,11 +107,13 @@ export interface ApiBridge {
   winspotStatus: () => Promise<WinspotStatus>;
   winspotLogin: (serverUrl: string, username: string, password: string) => Promise<WinspotResult<WinspotStatus>>;
   winspotLogout: () => Promise<WinspotStatus>;
+  winspotSetPhoto: (photo: string | null) => Promise<WinspotResult<WinspotStatus>>;
   winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
   winspotGenerate: (req: WinspotGenerateRequest) => Promise<WinspotResult<WinspotGenerateResult>>;
   /** 회차 AI 브리핑 생성 (저장된 것이 있으면 그대로, force 면 다시) */
   winspotGenerateBriefing: (inning: number | null, force: boolean) => Promise<WinspotResult<WinspotBriefingResponse>>;
   /** 실제 인쇄한 조합을 복기용으로 기록 (로그인 상태일 때만) */
+  winspotStartDeep: (inning: number | null, categories: string[]) => Promise<WinspotResult<WinspotDeepResponse>>;
   winspotRecordPrints: (combos: number[][]) => Promise<WinspotResult<{ inning: number; count: number }>>;
   /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
   winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
@@ -138,6 +140,8 @@ export interface WinspotStatus {
   serverUrl: string;
   loggedIn: boolean;
   userName: string | null;
+  /** 프로필 사진 data URL (이 PC 에만 저장) */
+  photo: string | null;
 }
 
 export type WinspotResult<T> =
@@ -249,6 +253,8 @@ export type WinspotAiEvent =
   | { type: 'numbers'; payload: WinspotProposedNumbers }
   | { type: 'combinations'; payload: WinspotGenerateResult }
   | { type: 'done'; usage: WinspotAiUsage }
+  /** 앱이 스트림을 마쳤다는 신호 (서버가 아니라 메인 프로세스가 맨 마지막에 보낸다) */
+  | { type: 'end' }
   | { type: 'error'; message: string; needLogin?: boolean };
 
 export type PositionRule = '선택' | '홀' | '짝' | '저' | '고' | '홀저' | '홀고' | '짝저' | '짝고';
@@ -260,6 +266,14 @@ export interface WinspotGenerateRequest {
   positionRules?: PositionRule[];
   sumMin?: number;
   sumMax?: number;
+  /** 이월·연번·동끝·전멸·자리별 범위 조건 */
+  conditions?: WinspotComboCondition[];
+}
+
+export interface WinspotComboCondition {
+  kind: string;
+  min: number;
+  max: number;
 }
 
 /* ── WinSpot 복기 (3단계) ── */
@@ -345,12 +359,74 @@ export interface WinspotBriefingResponse {
   aiReady: boolean;
 }
 
+/* ── WinSpot 심층 분석 ── */
+
+export interface WinspotCategory {
+  key: string;
+  name: string;
+  /** combo = 조합을 거르는 카테고리, number = 번호를 고르는 카테고리 */
+  use: 'combo' | 'number';
+  desc: string;
+}
+
+export interface WinspotDeepContent {
+  headline: string;
+  agree: { num: number; evidence: string[]; reason: string }[];
+  conflict: { num: number; support: string[]; oppose: string[]; reason: string }[];
+  conditions: (WinspotComboCondition & { label: string; reason: string; randomPct: number | null })[];
+  position_rules: PositionRule[];
+  position_reason: string;
+  notes: { category: string; note: string }[];
+  totalCombinations: number | null;
+  passedCount: number | null;
+}
+
+export interface WinspotDeepAnalysis {
+  id: number;
+  inning: number;
+  categories: string[];
+  content: WinspotDeepContent;
+  verified: boolean;
+  issues: string[];
+  model: string | null;
+  attempts: number;
+  createdAt: string;
+}
+
+export interface WinspotDeepResponse {
+  inning: number;
+  job: { running: boolean; elapsedSec: number; error: string | null };
+  analysis: WinspotDeepAnalysis | null;
+  aiReady: boolean;
+  categories: WinspotCategory[];
+  groups: { id: string; label: string }[];
+}
+
+export interface WinspotCategoryReview {
+  latestNo: number;
+  fromNo: number;
+  rounds: number;
+  rows: {
+    id: string;
+    category: string;
+    label: string;
+    type: 'numbers' | 'range';
+    rounds: number;
+    avgSize: number | null;
+    actual: number;
+    expected: number;
+    z: number;
+    verdict: 'chance' | 'above' | 'below';
+  }[];
+}
+
 /* ── WinSpot AI 사용량 ── */
 
 export interface WinspotUsage {
   month: string;
   chat: { turns: number; costUsd: number };
   briefing: { count: number; costUsd: number };
+  deep?: { count: number; costUsd: number };
   totalUsd: number;
   totalKrw: number;
   krwPerUsd: number;

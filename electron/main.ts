@@ -1,10 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell } from 'electron';
 import { basename, extname, join } from 'node:path';
 import type { AppSettings, OpenFileResult, PrintPayload, TestPrintPayload } from '@shared/index';
 import { parseLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
-import { aiChatStream, apiGet, apiPost, getStatus, login, logout } from './services/winspot';
+import { aiChatStream, apiGet, apiPost, getStatus, login, logout, setPhoto } from './services/winspot';
 
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
@@ -162,15 +162,17 @@ function createBriefingWindow() {
     return;
   }
 
+  // 넉넉하게 열되, 작은 모니터에서는 작업 영역을 넘지 않게 한다
+  const area = screen.getPrimaryDisplay().workAreaSize;
   briefingWindow = new BrowserWindow({
-    width: 980,
-    height: 760,
-    minWidth: 820,
-    minHeight: 600,
+    width: Math.min(1320, area.width),
+    height: Math.min(900, area.height),
+    minWidth: Math.min(1024, area.width),
+    minHeight: Math.min(660, area.height),
     title: 'WinSpot OMR Marker — WinSpot 분석',
     icon: ICON_PATH,
     autoHideMenuBar: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#101216',
     show: false,
     webPreferences: {
       preload: PRELOAD_PATH,
@@ -288,6 +290,8 @@ function registerIpc() {
 
   ipcMain.handle('winspot:logout', async () => logout());
 
+  ipcMain.handle('winspot:set-photo', async (_event, photo: unknown) => setPhoto(photo));
+
   ipcMain.handle('winspot:get', async (_event, path: unknown) => {
     if (typeof path !== 'string') return { ok: false, error: '허용되지 않은 요청입니다.' };
     return apiGet(path);
@@ -305,6 +309,12 @@ function registerIpc() {
       { inning: typeof inning === 'number' ? inning : null, force: force === true },
       5 * 60 * 1000,
     );
+  });
+
+  // 심층 분석 시작 (서버가 바로 응답하고 뒤에서 계속 만든다. 진행 상황은 winspot:get 으로 확인)
+  ipcMain.handle('winspot:deep-start', async (_event, inning: unknown, categories: unknown) => {
+    if (!Array.isArray(categories)) return { ok: false, error: '카테고리를 골라 주세요.' };
+    return apiPost('/api/app/deep', { inning: typeof inning === 'number' ? inning : null, categories });
   });
 
   // 메인 창에서 실제로 인쇄한 조합 기록 (로그인 상태일 때만, 실패해도 인쇄에는 영향 없음)
@@ -337,6 +347,7 @@ function registerIpc() {
       );
     } finally {
       aiRequests.delete(requestId);
+      send({ type: 'end' });
     }
   });
 

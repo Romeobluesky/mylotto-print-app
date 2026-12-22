@@ -14,6 +14,7 @@ import type {
   WinspotStatus,
   WinspotPickRequest,
   WinspotBriefingResponse,
+  WinspotDeepResponse,
 } from '@shared/index';
 
 const api: ApiBridge = {
@@ -53,12 +54,16 @@ const api: ApiBridge = {
       WinspotResult<WinspotStatus>
     >,
   winspotLogout: () => ipcRenderer.invoke('winspot:logout') as Promise<WinspotStatus>,
+  winspotSetPhoto: (photo: string | null) =>
+    ipcRenderer.invoke('winspot:set-photo', photo) as Promise<WinspotResult<WinspotStatus>>,
   winspotGet: <T,>(path: string) =>
     ipcRenderer.invoke('winspot:get', path) as Promise<WinspotResult<T>>,
   winspotGenerate: (req: WinspotGenerateRequest) =>
     ipcRenderer.invoke('winspot:generate', req) as Promise<WinspotResult<WinspotGenerateResult>>,
   winspotGenerateBriefing: (inning: number | null, force: boolean) =>
     ipcRenderer.invoke('winspot:briefing-generate', inning, force) as Promise<WinspotResult<WinspotBriefingResponse>>,
+  winspotStartDeep: (inning: number | null, categories: string[]) =>
+    ipcRenderer.invoke('winspot:deep-start', inning, categories) as Promise<WinspotResult<WinspotDeepResponse>>,
   winspotRecordPrints: (combos: number[][]) =>
     ipcRenderer.invoke('winspot:record-prints', combos) as Promise<WinspotResult<{ inning: number; count: number }>>,
   winspotRecordPicks: (req: WinspotPickRequest) =>

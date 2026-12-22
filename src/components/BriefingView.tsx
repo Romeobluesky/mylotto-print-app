@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, LogIn, LogOut, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUp,
+  Bot,
+  CheckCircle2,
+  History,
+  Layers,
+  Loader2,
+  LogIn,
+  LogOut,
+  Newspaper,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import type {
   WinspotReview,
   WinspotBriefing,
@@ -11,11 +24,16 @@ import type {
   WinspotSpecial,
   WinspotStatus,
 } from '@shared/index';
+import logoUrl from '@/assets/winspot-ci.png';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ipc } from '@/ipc/client';
+import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits, ballClass, ballFadedClass } from './analysis/ui';
 import { AiAssistant } from './AiAssistant';
+import { DeepAnalysisView } from './DeepAnalysisView';
+import { ProfilePhoto } from './ProfilePhoto';
 import { ReviewView } from './ReviewView';
 import { cn } from '@/lib/utils';
 
@@ -37,47 +55,10 @@ function toSection<T>(r: WinspotResult<T>): Section<T> {
   return r.ok ? { data: r.data, error: null } : { data: null, error: r.error };
 }
 
-/* 로또 공 색 (동행복권 기준) */
-function ballClass(n: number): string {
-  if (n <= 10) return 'bg-amber-400 text-white';
-  if (n <= 20) return 'bg-sky-500 text-white';
-  if (n <= 30) return 'bg-rose-500 text-white';
-  if (n <= 40) return 'bg-slate-500 text-white';
-  return 'bg-emerald-500 text-white';
-}
-
-function Ball({ n, size = 'md', dim = false }: { n: number; size?: 'sm' | 'md'; dim?: boolean }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-bold tabular-nums',
-        size === 'sm' ? 'h-6 w-6 text-[11px]' : 'h-8 w-8 text-sm',
-        ballClass(n),
-        dim && 'opacity-30',
-      )}
-    >
-      {n}
-    </span>
-  );
-}
-
-function BallRow({ nums, empty = '없음' }: { nums: number[]; empty?: string }) {
-  if (nums.length === 0) return <span className="text-xs text-muted-foreground">{empty}</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {nums.map((n) => (
-        <Ball key={n} n={n} size="sm" />
-      ))}
-    </div>
-  );
-}
-
 function Card({
-  title,
-  subtitle,
   error,
   children,
-  className,
+  ...props
 }: {
   title: string;
   subtitle?: string;
@@ -85,18 +66,17 @@ function Card({
   children?: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <section className={cn('rounded-md border bg-card p-4', className)}>
-      <header className="mb-3 flex items-baseline gap-2">
-        <h2 className="text-sm font-bold">{title}</h2>
-        {subtitle && <span className="text-xs text-muted-foreground">{subtitle}</span>}
-      </header>
-      {error ? <p className="text-xs text-destructive">{error}</p> : children}
-    </section>
-  );
+  return <Panel {...props}>{error ? <p className="text-[13px] text-destructive">{error}</p> : children}</Panel>;
 }
 
 /* ── AI 회차 브리핑 ── */
+
+const REGENERATE_CONFIRM: ConfirmContent = {
+  icon: Sparkles,
+  title: 'AI 브리핑을 다시 만들까요?',
+  description: '지금 브리핑을 새로 쓴 내용으로 바꿉니다. AI 사용료가 조금 듭니다.',
+  confirmLabel: '다시 만들기',
+};
 
 function AiBriefingCard({ inning, presets }: { inning: number | null; presets: { key: string; name: string }[] }) {
   const [briefing, setBriefing] = useState<WinspotBriefing | null>(null);
@@ -150,34 +130,37 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
     void load();
   }, [load]);
 
-  const regenerate = () => {
-    if (window.confirm('AI 브리핑을 다시 만들까요? AI 사용료가 약 100원 듭니다.')) void generate(true);
-  };
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const c = briefing?.content;
   return (
-    <section className="col-span-2 rounded-md border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
+    <section className="col-span-2 rounded-xl border bg-card p-5">
+      <ConfirmDialog
+        content={confirmOpen ? REGENERATE_CONFIRM : null}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void generate(true);
+        }}
+      />
       <header className="mb-2 flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-indigo-500" />
-        <h2 className="text-sm font-bold">AI 브리핑{inning ? ` · ${inning}회` : ''}</h2>
+        <Sparkles className="h-4 w-4 text-primary" />
+        <h2 className="text-[15px] font-semibold">AI 브리핑{inning ? ` · ${inning}회` : ''}</h2>
         {state === 'ready' && briefing && (
           briefing.verified ? (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">
+            <Chip tone="good">
               <CheckCircle2 className="h-3 w-3" />
               숫자 대조 통과
-            </span>
+            </Chip>
           ) : (
-            <span
-              className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800"
-              title={briefing.issues.join('\n')}
-            >
+            <Chip tone="warn" title={briefing.issues.join('\n')}>
               <AlertTriangle className="h-3 w-3" />
               숫자 대조 실패 {briefing.issues.length}건
-            </span>
+            </Chip>
           )
         )}
         {state === 'ready' && (
-          <Button size="sm" variant="ghost" className="ml-auto h-7 gap-1 text-[11px]" onClick={regenerate}>
+          <Button size="sm" variant="ghost" className="ml-auto h-7 gap-1 text-xs" onClick={() => setConfirmOpen(true)}>
             <RefreshCw className="h-3 w-3" />
             다시 생성
           </Button>
@@ -185,12 +168,12 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
       </header>
 
       {(state === 'loading' || state === 'generating') && (
-        <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          {state === 'generating' ? 'AI 가 이번 회차 브리핑을 쓰는 중입니다. 30초쯤 걸립니다…' : '브리핑 확인 중…'}
+          {state === 'generating' ? 'AI 가 이번 회차 브리핑을 쓰는 중입니다. 1분쯤 걸립니다…' : '브리핑 확인 중…'}
         </div>
       )}
-      {state === 'no-ai' && <p className="text-xs text-muted-foreground">WinSpot 서버에 AI 키가 설정되지 않아 브리핑을 만들 수 없습니다.</p>}
+      {state === 'no-ai' && <p className="text-[13px] text-muted-foreground">WinSpot 서버에 AI 키가 설정되지 않아 브리핑을 만들 수 없습니다.</p>}
       {state === 'empty' && (
         <Button size="sm" variant="outline" className="h-7" onClick={() => void generate(false)}>
           AI 브리핑 만들기
@@ -198,7 +181,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
       )}
       {state === 'error' && (
         <div className="flex items-center gap-2">
-          <p className="text-xs text-destructive">{error}</p>
+          <p className="text-[13px] text-destructive">{error}</p>
           <Button size="sm" variant="outline" className="h-7" onClick={() => void load()}>
             다시 시도
           </Button>
@@ -206,17 +189,17 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
       )}
 
       {state === 'ready' && c && (
-        <div className="space-y-3">
-          <p className="select-text text-sm font-semibold">{c.headline}</p>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1.5 rounded border bg-background p-2.5">
-              <div className="text-[11px] font-bold text-muted-foreground">고정수 분석</div>
-              <p className="select-text text-xs leading-relaxed">{c.hotcool.comment}</p>
+        <div className="space-y-4">
+          <p className="select-text text-xl font-semibold leading-snug [text-wrap:balance]">{c.headline}</p>
+          <div className="grid grid-cols-3 gap-6 border-t pt-4">
+            <div className="space-y-2">
+              <div className="text-[13px] font-medium text-muted-foreground">고정수 분석</div>
+              <p className="select-text text-sm leading-relaxed">{c.hotcool.comment}</p>
               <div className="flex flex-wrap gap-1.5">
                 {c.hotcool.highlights.map((h, i) => (
-                  <span key={i} className="inline-flex items-center gap-1 text-[10px]">
+                  <span key={i} className="inline-flex items-center gap-1 text-xs">
                     <Ball n={h.num} size="sm" />
-                    <span className={h.kind === 'hot' ? 'text-rose-600' : 'text-sky-600'}>
+                    <span className={h.kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
                       {h.preset ? `${presetName(h.preset)} ` : ''}
                       {h.kind.toUpperCase()}
                       {h.preset_count !== null ? ` ${h.preset_count}` : ''}
@@ -225,42 +208,42 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5 rounded border bg-background p-2.5">
-              <div className="text-[11px] font-bold text-muted-foreground">통계 A / B / C</div>
-              <p className="select-text text-xs leading-relaxed">{c.special.comment}</p>
+            <div className="space-y-2">
+              <div className="text-[13px] font-medium text-muted-foreground">통계 A / B / C</div>
+              <p className="select-text text-sm leading-relaxed">{c.special.comment}</p>
               <div className="flex flex-wrap gap-1.5">
                 {c.special.highlights.map((h, i) => (
-                  <span key={i} className="inline-flex items-center gap-1 text-[10px]">
+                  <span key={i} className="inline-flex items-center gap-1 text-xs">
                     <Ball n={h.num} size="sm" />
                     <span className="font-semibold">{h.group}</span>
                   </span>
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5 rounded border bg-background p-2.5">
-              <div className="text-[11px] font-bold text-muted-foreground">홀짝추세</div>
-              <p className="select-text text-xs leading-relaxed">{c.oddeven.comment}</p>
-              <div className="flex flex-wrap gap-1">
+            <div className="space-y-2">
+              <div className="text-[13px] font-medium text-muted-foreground">홀짝추세</div>
+              <p className="select-text text-sm leading-relaxed">{c.oddeven.comment}</p>
+              <div className="flex flex-wrap gap-1.5">
                 {c.oddeven.pattern.map((p, i) => (
-                  <span key={i} className="rounded border px-1.5 py-0.5 text-[10px]">
-                    {i + 1}자리 <b>{p}</b>
-                  </span>
+                  <Chip key={i} className="gap-1.5 py-1">
+                    {i + 1}자리 <Traits value={p} />
+                  </Chip>
                 ))}
               </div>
             </div>
           </div>
           {c.watch.length > 0 && (
-            <ul className="select-text space-y-0.5 text-xs">
+            <ul className="select-text space-y-0.5 text-[13px]">
               {c.watch.map((w, i) => (
                 <li key={i} className="flex gap-1.5">
-                  <span className="text-indigo-500">•</span>
+                  <span className="text-primary">•</span>
                   {w}
                 </li>
               ))}
             </ul>
           )}
           {briefing && !briefing.verified && (
-            <div className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+            <div className="rounded-lg bg-amber-400/10 p-3 text-[13px] text-amber-200">
               <b>AI 가 쓴 숫자 일부가 데이터와 맞지 않습니다.</b> 아래 카드의 실제 데이터를 기준으로 보세요.
               <ul className="mt-1 list-disc pl-4">
                 {briefing.issues.map((s, i) => (
@@ -270,7 +253,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
             </div>
           )}
           {briefing && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {new Date(briefing.createdAt).toLocaleString('ko-KR')} 생성 · {briefing.model}
               {briefing.attempts > 1 ? ` · 숫자 대조 후 ${briefing.attempts}번째에 완성` : ''} · 회차마다 한 번 만들어 저장하므로 다시 열어도 비용이 들지 않습니다.
             </p>
@@ -315,7 +298,7 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
 
   if (!round && highlighted.length === 0) {
     return (
-      <section className="col-span-2 rounded-md border border-dashed px-4 py-2.5 text-xs text-muted-foreground">
+      <section className="col-span-2 rounded-xl border border-dashed px-5 py-3 text-[13px] text-muted-foreground">
         {latestNo}회 복기: 지난 회차 기록이 없습니다. 이번 회차부터 AI 제안·인쇄 조합이 쌓이면 추첨 뒤 여기에 결과가 나옵니다.
       </section>
     );
@@ -338,24 +321,24 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
   }
 
   return (
-    <section className="col-span-2 rounded-md border bg-card px-4 py-3">
+    <section className="col-span-2 rounded-xl border bg-card px-5 py-4">
       <div className="mb-1.5 flex items-center gap-2">
-        <h2 className="text-sm font-bold">{latestNo}회 복기</h2>
-        {drawn ? <BallRow nums={drawn.numbers} /> : <span className="text-xs text-muted-foreground">당첨번호 없음</span>}
-        {drawn?.bonus && <span className="text-[11px] text-muted-foreground">+ 보너스 {drawn.bonus}</span>}
-        <span className="ml-auto text-[10px] text-muted-foreground">자세한 기록은 복기 탭</span>
+        <h2 className="text-[15px] font-semibold">{latestNo}회 복기</h2>
+        {drawn ? <BallRow nums={drawn.numbers} /> : <span className="text-[13px] text-muted-foreground">당첨번호 없음</span>}
+        {drawn?.bonus && <span className="text-xs text-muted-foreground">+ 보너스 {drawn.bonus}</span>}
+        <span className="ml-auto text-xs text-muted-foreground">자세한 기록은 복기 탭</span>
       </div>
       {lines.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2 text-xs">
+        <ul className="grid grid-cols-3 gap-2 text-[13px]">
           {lines.map((l) => (
-            <li key={l.label} className="rounded border bg-background px-2 py-1.5">
-              <div className="text-[10px] text-muted-foreground">{l.label}</div>
+            <li key={l.label} className="rounded-lg bg-muted/50 px-3 py-2">
+              <div className="text-xs text-muted-foreground">{l.label}</div>
               <div className="font-medium">{l.value}</div>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-muted-foreground">이 회차에는 비교할 AI 제안·인쇄 기록이 없습니다.</p>
+        <p className="text-[13px] text-muted-foreground">이 회차에는 비교할 AI 제안·인쇄 기록이 없습니다.</p>
       )}
     </section>
   );
@@ -387,10 +370,10 @@ function LoginForm({ status, onLoggedIn }: { status: WinspotStatus; onLoggedIn: 
 
   return (
     <div className="flex h-full items-center justify-center p-6">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-md border bg-card p-6">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-7">
         <div>
-          <h1 className="text-base font-bold">WinSpot 로그인</h1>
-          <p className="mt-1 text-xs text-muted-foreground">WinSpot 웹과 같은 아이디·비밀번호를 사용합니다.</p>
+          <h1 className="text-lg font-semibold">WinSpot 로그인</h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">WinSpot 웹과 같은 아이디·비밀번호를 사용합니다.</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ws-user">아이디</Label>
@@ -400,11 +383,11 @@ function LoginForm({ status, onLoggedIn }: { status: WinspotStatus; onLoggedIn: 
           <Label htmlFor="ws-pass">비밀번호</Label>
           <Input id="ws-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
-        <details className="text-xs">
+        <details className="text-[13px]">
           <summary className="cursor-pointer text-muted-foreground">서버 주소</summary>
           <Input className="mt-1.5" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
         </details>
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
         <Button type="submit" className="w-full gap-1.5" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
           로그인
@@ -422,7 +405,7 @@ function LatestDrawsCard({ s }: { s: Section<WinspotLatestDraws> }) {
       <div className="space-y-1.5">
         {s.data?.draws.map((d) => (
           <div key={d.no} className="flex items-center gap-2">
-            <span className="w-14 text-xs font-semibold tabular-nums">{d.no}회</span>
+            <span className="w-14 text-[13px] font-semibold tabular-nums">{d.no}회</span>
             <div className="flex gap-1">
               {d.numbers.map((n) => (
                 <Ball key={n} n={n} size="sm" />
@@ -430,11 +413,11 @@ function LatestDrawsCard({ s }: { s: Section<WinspotLatestDraws> }) {
             </div>
             {d.bonus != null && (
               <>
-                <span className="text-xs text-muted-foreground">+</span>
+                <span className="text-[13px] text-muted-foreground">+</span>
                 <Ball n={d.bonus} size="sm" />
               </>
             )}
-            {d.date && <span className="ml-auto text-[11px] text-muted-foreground">{d.date}</span>}
+            {d.date && <span className="ml-auto text-xs text-muted-foreground">{d.date}</span>}
           </div>
         ))}
       </div>
@@ -470,17 +453,13 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
           <div className="space-y-3">
             <div className="flex flex-wrap gap-1">
               {data.presets.map((p) => (
-                <button
+                <ChoiceButton
                   key={p.key}
-                  type="button"
+                  selected={p.key === key}
                   onClick={() => setPresetKey(p.key)}
-                  className={cn(
-                    'rounded border px-2 py-0.5 text-[11px]',
-                    p.key === key ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
-                  )}
                 >
                   {p.name}
-                </button>
+                </ChoiceButton>
               ))}
             </div>
             <Row label={`HOT · ${presetName}`}>
@@ -501,7 +480,7 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
           </div>
 
           <div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-2.5">
               {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
                 const c = counts.get(n) ?? { hot: 0, cool: 0 };
                 const total = c.hot + c.cool;
@@ -510,23 +489,26 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
                     key={n}
                     title={`${n}번 — HOT ${c.hot}개 중심 / COOL ${c.cool}개 중심`}
                     className={cn(
-                      'flex h-8 w-8 flex-col items-center justify-center rounded text-[11px] font-semibold tabular-nums',
-                      total === 0 && 'bg-muted text-muted-foreground',
-                      total > 0 && c.hot >= c.cool && 'bg-rose-100 text-rose-700',
-                      total > 0 && c.cool > c.hot && 'bg-sky-100 text-sky-700',
-                      total >= 3 && 'ring-2 ring-inset ring-current',
+                      'flex h-10 w-10 flex-col items-center justify-center rounded-md text-sm font-semibold leading-tight tabular-nums',
+                      total > 0 ? ballClass(n) : ballFadedClass(n),
+                      total >= 3 && 'ring-2 ring-white ring-offset-1 ring-offset-card',
                     )}
                   >
                     {n}
-                    {total > 0 && <span className="text-[9px] leading-none">{total}</span>}
+                    {total > 0 && (
+                      <span className="text-xs font-medium leading-none">
+                        {c.cool > c.hot ? 'C' : 'H'}
+                        {total}
+                      </span>
+                    )}
                   </div>
                 );
               })}
             </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-              빨강 = HOT 우세, 파랑 = COOL 우세, 숫자 = 잡힌 중심 수
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              H = HOT 우세, C = COOL 우세, 숫자 = 잡힌 중심 수
               <br />
-              테두리 = 3개 이상 중심 공통
+              흰 테두리 = 3개 이상 중심 공통, 흐림 = 잡힌 중심 없음
             </p>
           </div>
         </div>
@@ -538,7 +520,7 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[150px_1fr] items-start gap-2">
-      <span className="pt-1 text-xs text-muted-foreground">{label}</span>
+      <span className="pt-1 text-[13px] text-muted-foreground">{label}</span>
       {children}
     </div>
   );
@@ -580,7 +562,7 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
     >
       {d && (
         <>
-          <table className="w-full text-xs">
+          <table className="w-full text-[13px]">
             <thead>
               <tr className="text-muted-foreground">
                 <th className="py-1 text-left font-normal">포지션</th>
@@ -594,17 +576,19 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
                 <tr key={p.position} className="border-t">
                   <td className="py-1.5 font-semibold">{p.position}번째</td>
                   <td className="py-1.5 text-center">
-                    <b className={p.prediction.oddEven === '홀' ? 'text-rose-600' : 'text-sky-600'}>
-                      {p.prediction.oddEven}
-                    </b>{' '}
-                    <span className="text-muted-foreground">{pct(p.prediction.oddEvenConfidence)}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Traits value={p.prediction.oddEven} />
+                      <span className="text-muted-foreground">{pct(p.prediction.oddEvenConfidence)}</span>
+                    </span>
                   </td>
                   <td className="py-1.5 text-center">
-                    <b>{p.prediction.lowHigh}</b>{' '}
-                    <span className="text-muted-foreground">{pct(p.prediction.lowHighConfidence)}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Traits value={p.prediction.lowHigh} />
+                      <span className="text-muted-foreground">{pct(p.prediction.lowHighConfidence)}</span>
+                    </span>
                   </td>
                   <td className="py-1.5 text-center">
-                    <span className={p.agree ? 'text-emerald-600' : 'text-amber-600'}>
+                    <span className={p.agree ? 'text-emerald-300' : 'text-amber-200'}>
                       {p.majority.oddEven}
                       {p.majority.lowHigh} {p.agree ? '일치' : '다름'}
                     </span>
@@ -613,10 +597,71 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs">
-            예측 패턴{' '}
-            <b className="tracking-wider">{d.positions.map((p) => p.prediction.pattern).join(' · ')}</b>
-          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5 text-[13px]">
+            예측 패턴
+            {d.positions.map((p) => (
+              <Traits key={p.position} value={p.prediction.pattern} />
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/* ── 지표가 겹치는 번호: 고정수 3개 중심 이상 번호에 통계 A/B/C 방향을 맞춰 본다 ── */
+
+const OVERLAP_MAX = 8;
+const GROUP_NAME = { A: 'WARM', B: 'HOT', C: 'COOL' } as const;
+
+function OverlapCard({ hotcool, special }: { hotcool: Section<WinspotHotCool>; special: Section<WinspotSpecial> }) {
+  const rows = useMemo(() => {
+    const sp = special.data;
+    if (!hotcool.data || !sp) return [];
+    const groupOf = (n: number): keyof typeof GROUP_NAME | null =>
+      sp.a.includes(n) ? 'A' : sp.b.includes(n) ? 'B' : sp.c.includes(n) ? 'C' : null;
+    return hotcool.data.numbers
+      .filter((n) => n.hotIn.length !== n.coolIn.length)
+      .map((n) => {
+        const side = n.hotIn.length > n.coolIn.length ? ('HOT' as const) : ('COOL' as const);
+        const group = groupOf(n.num);
+        return {
+          num: n.num,
+          side,
+          count: Math.max(n.hotIn.length, n.coolIn.length),
+          group,
+          same: !!group && GROUP_NAME[group] === side,
+        };
+      })
+      .filter((r) => r.count >= 3)
+      .sort((a, b) => b.count - a.count || Number(b.same) - Number(a.same) || a.num - b.num)
+      .slice(0, OVERLAP_MAX);
+  }, [hotcool.data, special.data]);
+
+  return (
+    <Card title="지표가 겹치는 번호" subtitle="고정수 중심이 많은 순" error={hotcool.error ?? special.error}>
+      {rows.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">3개 이상 중심에서 잡힌 번호가 없습니다.</p>
+      ) : (
+        <>
+          <ul className="grid grid-flow-col grid-cols-2 grid-rows-4 gap-x-6 gap-y-1.5">
+            {rows.map((r) => (
+              <li key={r.num} className="flex items-center gap-2 text-[13px]">
+                <Ball n={r.num} size="sm" />
+                <span className="whitespace-nowrap">
+                  <b className={r.side === 'HOT' ? 'text-rose-300' : 'text-sky-300'}>{r.side}</b> {r.count}개 중심
+                </span>
+                {r.group && (
+                  <span className="ml-auto whitespace-nowrap">
+                    <Chip tone={r.same ? 'good' : 'neutral'}>
+                      {r.group} · {GROUP_NAME[r.group]}
+                    </Chip>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">초록 = 고정수와 통계 A/B/C의 방향이 같은 번호</p>
         </>
       )}
     </Card>
@@ -625,11 +670,50 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
 
 /* ── 화면 ── */
 
+const TABS = [
+  { key: 'briefing', label: '브리핑', icon: Newspaper },
+  { key: 'deep', label: '심층 분석', icon: Layers },
+  { key: 'ai', label: 'AI 비서', icon: Bot },
+  { key: 'review', label: '복기', icon: History },
+] as const;
+
+/** 스크롤 영역. 조금 내려가면 오른쪽 아래에 맨 위로 가는 버튼이 나온다 */
+function ScrollPane({ hidden, children }: { hidden?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const toTop = () => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  };
+  return (
+    <main className={cn('relative min-h-0 flex-1', hidden && 'hidden')}>
+      <div
+        ref={ref}
+        className="absolute inset-0 overflow-auto p-5"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 200)}
+      >
+        {children}
+      </div>
+      {scrolled && (
+        <button
+          type="button"
+          onClick={toTop}
+          title="맨 위로"
+          aria-label="맨 위로"
+          className="absolute bottom-6 right-6 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
+      )}
+    </main>
+  );
+}
+
 export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<'briefing' | 'ai' | 'review'>('briefing');
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('briefing');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -671,44 +755,54 @@ export function BriefingView() {
   };
 
   if (!status) return null;
-  if (!status.loggedIn) return <LoginForm status={status} onLoggedIn={setStatus} />;
+  if (!status.loggedIn) {
+    return (
+      <div className="winspot h-screen bg-background text-foreground">
+        <LoginForm status={status} onLoggedIn={setStatus} />
+      </div>
+    );
+  }
 
   const nextNo = data?.draws.data?.nextNo;
 
   return (
-    <div className="flex h-screen flex-col bg-muted/30">
-      <header className="flex items-center gap-3 border-b bg-background px-5 py-3">
-        <h1 className="text-base font-bold">WinSpot 분석{nextNo ? ` · ${nextNo}회` : ''}</h1>
-        <nav className="flex gap-1">
-          {(
-            [
-              ['briefing', '주력 지표 브리핑'],
-              ['ai', 'AI 분석 비서'],
-              ['review', '복기'],
-            ] as const
-          ).map(([k, label]) => (
+    <div className="winspot flex h-screen flex-col bg-background text-foreground">
+      <header className="flex h-14 shrink-0 items-center gap-6 border-b px-5">
+        <h1 className="flex shrink-0 items-center gap-3">
+          <img src={logoUrl} alt="WinSpot" width={109} height={20} className="h-5 w-auto" />
+          {nextNo && (
+            <span className="border-l pl-3 text-base font-semibold tabular-nums">{nextNo}회</span>
+          )}
+        </h1>
+        <nav className="flex gap-1.5">
+          {TABS.map(({ key: k, label, icon: Icon }) => (
             <button
               key={k}
               type="button"
+              aria-current={tab === k ? 'page' : undefined}
               onClick={() => setTab(k)}
               className={cn(
-                'rounded px-2.5 py-1 text-xs font-medium',
-                tab === k ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:bg-muted',
+                'flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                tab === k
+                  ? 'bg-primary font-semibold text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
+              <Icon className="h-4 w-4" aria-hidden />
               {label}
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
-          {status.userName && <span className="text-xs text-muted-foreground">{status.userName}님</span>}
-          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-            새로고침
+        <div className="ml-auto flex items-center gap-1">
+          {status.userName && <span className="mr-2 text-[13px] text-muted-foreground">{status.userName}님</span>}
+          <span className="mr-2">
+            <ProfilePhoto status={status} onChange={setStatus} />
+          </span>
+          <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => void load()} disabled={loading} title="새로고침" aria-label="새로고침">
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
           </Button>
-          <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void handleLogout()}>
-            <LogOut className="h-3.5 w-3.5" />
-            로그아웃
+          <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => void handleLogout()} title="로그아웃" aria-label="로그아웃">
+            <LogOut className="h-4 w-4" />
           </Button>
         </div>
       </header>
@@ -723,32 +817,39 @@ export function BriefingView() {
         />
       </div>
 
-      {tab === 'review' && (
-        <div className="min-h-0 flex-1 overflow-auto p-5">
-          <ReviewView />
-        </div>
+      {tab === 'deep' && (
+        <ScrollPane key="deep">
+          <DeepAnalysisView />
+        </ScrollPane>
       )}
 
-      <main className={cn('flex-1 overflow-auto p-5', tab !== 'briefing' && 'hidden')}>
+      {tab === 'review' && (
+        <ScrollPane key="review">
+          <ReviewView />
+        </ScrollPane>
+      )}
+
+      <ScrollPane hidden={tab !== 'briefing'}>
         {!data ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             WinSpot 데이터를 불러오는 중…
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4">
             <AiBriefingCard inning={data.draws.data?.nextNo ?? null} presets={data.hotcool.data?.presets ?? []} />
             <LastRoundReview latestNo={data.draws.data ? data.draws.data.nextNo - 1 : null} />
             <HotCoolCard s={data.hotcool} />
             <SpecialCard s={data.special} />
             <OddEvenCard s={data.oddeven} />
             <LatestDrawsCard s={data.draws} />
+            <OverlapCard hotcool={data.hotcool} special={data.special} />
           </div>
         )}
-        <p className="mt-4 text-[11px] text-muted-foreground">
+        <p className="mx-auto mt-4 max-w-6xl text-xs text-muted-foreground">
           모든 지표는 과거 추첨 결과의 통계이며, 다음 회차 당첨을 보장하지 않습니다.
         </p>
-      </main>
+      </ScrollPane>
     </div>
   );
 }
