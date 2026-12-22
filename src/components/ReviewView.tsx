@@ -116,27 +116,30 @@ function TrendChart({ rounds }: { rounds: WinspotReviewRound[] }) {
     .map((r) => ({ inning: r.inning, hits: r.ai!.hitCount!, expected: r.ai!.expected }))
     .reverse();
   if (pts.length < 2) {
-    return <p className="py-6 text-center text-xs text-muted-foreground">추첨이 끝난 회차가 2개 이상 쌓이면 흐름이 그려집니다.</p>;
+    return <p className="text-[13px] text-muted-foreground">추첨이 끝난 회차가 2개 이상 쌓이면 흐름이 그려집니다.</p>;
   }
   const max = Math.max(3, ...pts.map((p) => Math.max(p.hits, p.expected))) + 0.5;
   return (
-    <div className="flex h-28 items-end gap-1.5">
-      {pts.map((p) => (
-        <div key={p.inning} className="flex flex-1 flex-col items-center gap-1" title={`${p.inning}회: 적중 ${p.hits} / 기대 ${p.expected}`}>
-          <div className="relative flex h-20 w-full items-end justify-center">
-            <div
-              className="absolute inset-x-0 border-t border-dashed border-muted-foreground/50"
-              style={{ bottom: `${(p.expected / max) * 100}%` }}
-            />
-            <div
-              className={cn('w-3/5 max-w-6 rounded-t', p.hits > p.expected ? 'bg-emerald-400' : p.hits < p.expected ? 'bg-rose-400' : 'bg-muted-foreground')}
-              style={{ height: `${Math.max(4, (p.hits / max) * 100)}%` }}
-            />
+    <>
+      <div className="flex h-28 items-end gap-1.5">
+        {pts.map((p) => (
+          <div key={p.inning} className="flex flex-1 flex-col items-center gap-1" title={`${p.inning}회: 적중 ${p.hits} / 기대 ${p.expected}`}>
+            <div className="relative flex h-20 w-full items-end justify-center">
+              <div
+                className="absolute inset-x-0 border-t border-dashed border-muted-foreground/50"
+                style={{ bottom: `${(p.expected / max) * 100}%` }}
+              />
+              <div
+                className={cn('w-3/5 max-w-6 rounded-t', p.hits > p.expected ? 'bg-emerald-400' : p.hits < p.expected ? 'bg-rose-400' : 'bg-muted-foreground')}
+                style={{ height: `${Math.max(4, (p.hits / max) * 100)}%` }}
+              />
+            </div>
+            <span className="text-xs tabular-nums text-muted-foreground">{p.inning}</span>
           </div>
-          <span className="text-xs tabular-nums text-muted-foreground">{p.inning}</span>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">막대 = 적중 개수 · 점선 = 무작위 기대</p>
+    </>
   );
 }
 
@@ -328,7 +331,7 @@ export function ReviewView() {
               </p>
             </>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">추첨이 끝난 AI 제안이 아직 없습니다.</p>
+            <p className="text-[13px] text-muted-foreground">추첨이 끝난 AI 제안이 아직 없습니다.</p>
           )}
         </Panel>
 
@@ -353,7 +356,6 @@ export function ReviewView() {
 
         <Panel title="회차별 AI 적중 흐름">
           <TrendChart rounds={data.rounds} />
-          <p className="mt-1 text-xs text-muted-foreground">막대 = 적중 개수 · 점선 = 무작위 기대</p>
         </Panel>
       </div>
 

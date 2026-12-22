@@ -14,6 +14,7 @@ import type {
   WinspotPickRequest,
   WinspotBriefingResponse,
   WinspotDeepResponse,
+  PrintListRequest,
 } from '@shared/index';
 
 function bridge(): ApiBridge {
@@ -39,11 +40,12 @@ export const ipc = {
   submitManualInput: (groups: number[][]): Promise<void> => bridge().submitManualInput(groups),
   onManualInputSubmit: (cb: (groups: number[][]) => void): (() => void) =>
     bridge().onManualInputSubmit(cb),
-  openBriefingWindow: (): Promise<void> => bridge().openBriefingWindow(),
   winspotStatus: (): Promise<WinspotStatus> => bridge().winspotStatus(),
   winspotLogin: (serverUrl: string, username: string, password: string) =>
     bridge().winspotLogin(serverUrl, username, password),
   winspotLogout: (): Promise<WinspotStatus> => bridge().winspotLogout(),
+  openPrintWindow: (): Promise<void> => bridge().openPrintWindow(),
+  closePrintWindow: (): Promise<void> => bridge().closePrintWindow(),
   winspotSetPhoto: (photo: string | null): Promise<WinspotResult<WinspotStatus>> => bridge().winspotSetPhoto(photo),
   winspotGet: <T,>(path: string): Promise<WinspotResult<T>> => bridge().winspotGet<T>(path),
   winspotGenerate: (req: WinspotGenerateRequest): Promise<WinspotResult<WinspotGenerateResult>> =>
@@ -61,7 +63,9 @@ export const ipc = {
   aiCancel: (requestId: string): Promise<void> => bridge().aiCancel(requestId),
   onAiEvent: (cb: (requestId: string, event: WinspotAiEvent) => void): (() => void) =>
     bridge().onAiEvent(cb),
-  addToPrintList: (groups: number[][]): Promise<void> => bridge().addToPrintList(groups),
-  onPrintListAdd: (cb: (groups: number[][]) => void): (() => void) => bridge().onPrintListAdd(cb),
+  addToPrintList: (groups: number[][]): Promise<number> => bridge().addToPrintList(groups),
+  takePrintList: (): Promise<PrintListRequest[]> => bridge().takePrintList(),
+  onPrintListAdd: (cb: (request: PrintListRequest) => void): (() => void) => bridge().onPrintListAdd(cb),
+  reportPrintListAdded: (id: number, added: number): void => bridge().reportPrintListAdded(id, added),
   copyText: (text: string): Promise<void> => bridge().copyText(text),
 };

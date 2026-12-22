@@ -1,15 +1,34 @@
 import { useEffect, useState } from 'react';
-import { LogOut, Trash2 } from 'lucide-react';
+import { CopyCheck, Trash2 } from 'lucide-react';
 import { ButtonPanel } from './ButtonPanel';
 import { CombinationList } from './CombinationList';
 import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
 import { useCombinations } from '@/hooks/useCombinations';
 import { useSettings } from '@/hooks/useSettings';
 import { ipc } from '@/ipc/client';
+import type { PrintListRequest } from '@shared/index';
 
-type ConfirmKind = 'selected' | 'all' | 'exit';
+type ConfirmKind = 'selected' | 'all';
 
-const APP_NAME = 'WinSpot OMR Marker';
+/** 상태 표시줄 문구: 중복이라 뺀 개수를 함께 알린다 */
+function addedMessage(what: string, total: number, added: number): string {
+  if (total === 0) return `${what}이 없습니다`;
+  if (added === 0) return `${what} ${total}건이 모두 이미 목록에 있습니다`;
+  return `${what} ${added}건 추가` + (added < total ? ` (중복 ${total - added}건 제외)` : '');
+}
+
+function duplicateNotice(total: number, added: number): ConfirmContent {
+  return {
+    icon: CopyCheck,
+    title: `중복된 조합이 ${total - added}개 있습니다`,
+    description:
+      added === 0
+        ? '모두 이미 인쇄 목록에 있어서 추가하지 않았습니다.'
+        : `이미 인쇄 목록에 있는 조합은 빼고, 새 조합 ${added}개만 추가했습니다.`,
+    confirmLabel: '확인',
+    alert: true,
+  };
+}
 
 export function MainWindow() {
   const {
@@ -17,7 +36,6 @@ export function MainWindow() {
     selectedIds,
     selectedNumbers,
     allSelected,
-    replaceAll,
     prependManual,
     addMany,
     toggle,
@@ -30,8 +48,9 @@ export function MainWindow() {
   const { settings, loaded } = useSettings();
   const [printing, setPrinting] = useState(false);
   const [status, setStatus] = useState<string>('준비됨');
-  const [fileName, setFileName] = useState<string>('');
+  const [fileNames, setFileNames] = useState<string[]>([]);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
+  const [notice, setNotice] = useState<ConfirmContent | null>(null);
 
   useEffect(() => {
     const off = ipc.onManualInputSubmit((groups) => {
@@ -43,23 +62,29 @@ export function MainWindow() {
   }, [prependManual]);
 
   useEffect(() => {
-    const off = ipc.onPrintListAdd((groups) => {
-      if (!groups || groups.length === 0) return;
-      addMany(groups, 'ai');
-      setStatus(`WinSpot AI 조합 ${groups.length}건 추가 (${Math.ceil(groups.length / 5)}개 그룹)`);
-    });
+    const add = ({ id, groups }: PrintListRequest) => {
+      const added = addMany(groups, 'ai');
+      setStatus(addedMessage('WinSpot AI 조합', groups.length, added));
+      if (added < groups.length) setNotice(duplicateNotice(groups.length, added));
+      ipc.reportPrintListAdded(id, added);
+    };
+    const off = ipc.onPrintListAdd(add);
+    // 창이 열리기 전에 분석 창에서 담은 조합
+    void ipc.takePrintList().then((requests) => requests.forEach(add));
     return off;
   }, [addMany]);
 
   async function handleOpenFile() {
     const res = await ipc.openFile();
     if (res.canceled) return;
-    replaceAll(res.combinations);
-    setFileName(res.filePath ?? '');
+    // 이미 담아 둔 AI·수동 조합이 사라지지 않도록 목록 뒤에 이어 붙인다
+    const added = addMany(res.combinations, 'file');
+    if (added < res.combinations.length) setNotice(duplicateNotice(res.combinations.length, added));
+    const name = res.filePath;
+    if (name && added > 0) setFileNames((prev) => (prev.includes(name) ? prev : [...prev, name]));
     setStatus(
-      res.invalidLineCount > 0
-        ? `${res.combinations.length}건 로드 (잘못된 줄 ${res.invalidLineCount}개 무시)`
-        : `${res.combinations.length}건 로드`,
+      addedMessage('파일 조합', res.combinations.length, added) +
+        (res.invalidLineCount > 0 ? ` · 잘못된 줄 ${res.invalidLineCount}개 무시` : ''),
     );
   }
 
@@ -104,16 +129,10 @@ export function MainWindow() {
             confirmLabel: '모두 삭제',
             danger: true,
           }
-        : confirmKind === 'exit'
-          ? {
-              icon: LogOut,
-              title: '프로그램을 종료할까요?',
-              description: `${APP_NAME}를 닫습니다.`,
-              confirmLabel: '종료',
-            }
-          : null;
+        : notice;
 
   function handleConfirm() {
+    if (!confirmKind) setNotice(null);
     if (confirmKind === 'selected') {
       const n = selectedIds.size;
       removeSelected();
@@ -121,16 +140,10 @@ export function MainWindow() {
     } else if (confirmKind === 'all') {
       const n = items.length;
       removeAll();
+      setFileNames([]);
       setStatus(`전체 ${n}건 삭제`);
-    } else if (confirmKind === 'exit') {
-      window.close();
-      return;
     }
     setConfirmKind(null);
-  }
-
-  function handleExit() {
-    setConfirmKind('exit');
   }
 
   async function handleOpenSettings() {
@@ -155,7 +168,7 @@ export function MainWindow() {
       <div className="mb-2 flex gap-2">
         <div className="min-w-0 flex-1 rounded-[4px] border bg-card px-2 py-1 text-[11px] leading-tight">
           <div className="text-muted-foreground">파일</div>
-          <div className="truncate">{fileName || '—'}</div>
+          <div className="truncate">{fileNames.join(', ') || '—'}</div>
         </div>
         <div className="w-28 shrink-0 rounded-[4px] border bg-card px-2 py-1 text-[11px] leading-tight">
           <div className="text-muted-foreground">조합 / 선택</div>
@@ -178,13 +191,12 @@ export function MainWindow() {
         <ButtonPanel
           onOpenFile={handleOpenFile}
           onOpenManualInput={handleOpenManualInput}
-          onOpenBriefing={() => void ipc.openBriefingWindow()}
           onOpenSettings={handleOpenSettings}
           onPrintSelected={handlePrintSelected}
           onToggleSelectAll={handleToggleSelectAll}
           onDeleteSelected={() => setConfirmKind('selected')}
           onDeleteAll={() => setConfirmKind('all')}
-          onExit={handleExit}
+          onClose={() => void ipc.closePrintWindow()}
           hasItems={items.length > 0}
           hasSelection={selectedIds.size > 0}
           allSelected={allSelected}
@@ -200,7 +212,7 @@ export function MainWindow() {
         </span>
       </footer>
 
-      <ConfirmDialog content={confirmContent} onCancel={() => setConfirmKind(null)} onConfirm={handleConfirm} />
+      <ConfirmDialog content={confirmContent} onCancel={() => (confirmKind ? setConfirmKind(null) : setNotice(null))} onConfirm={handleConfirm} />
     </div>
   );
 }

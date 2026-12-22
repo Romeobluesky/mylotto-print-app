@@ -1,19 +1,36 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, shell, Tray } from 'electron';
 import { basename, extname, join } from 'node:path';
-import type { AppSettings, OpenFileResult, PrintPayload, TestPrintPayload } from '@shared/index';
+import type { AppSettings, OpenFileResult, PrintListRequest, PrintPayload, TestPrintPayload } from '@shared/index';
 import { parseLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
 import { aiChatStream, apiGet, apiPost, getStatus, login, logout, setPhoto } from './services/winspot';
 
+/**
+ * 창 흐름: 앱을 켜면 WinSpot 분석 창(로그인 → 분석)이 먼저 열리고,
+ * 마킹 인쇄를 할 때 인쇄 창(mainWindow)이 열린다.
+ * 두 창은 닫아도 숨겨질 뿐이고, 앱 종료는 트레이 메뉴에서만 한다.
+ */
+/** 마킹 인쇄 창 */
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let manualInputWindow: BrowserWindow | null = null;
+/** WinSpot 분석 창 (시작 화면) */
 let briefingWindow: BrowserWindow | null = null;
+/** 참조를 놓으면 트레이 아이콘이 사라지므로 모듈 변수로 붙잡아 둔다 */
+let tray: Tray | null = null;
+let quitting = false;
+/** 인쇄 창이 받을 준비가 되기 전에 담은 조합 */
+let pendingPrintList: PrintListRequest[] = [];
+/** 인쇄 창의 추가 결과(개수)를 기다리는 요청 */
+const printListWaiters = new Map<number, (added: number) => void>();
+let printListSeq = 0;
+let printListReady = false;
 
 const PRELOAD_PATH = join(__dirname, '../preload/preload.js');
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html');
 const APP_TITLE = `WinSpot OMR Marker v${app.getVersion()}`;
+const BRIEFING_TITLE = `${APP_TITLE} — WinSpot 분석`;
 // dev: 프로젝트 루트의 resources/icon.ico (__dirname = out/main/)
 // packaged: electron-builder `extraResources`로 app.asar 옆 resources/ 디렉토리에 위치
 const ICON_PATH = app.isPackaged
@@ -42,7 +59,7 @@ function createMainWindow() {
     maxHeight: 640,
     maximizable: false,
     fullscreenable: false,
-    title: APP_TITLE,
+    title: `${APP_TITLE} — 마킹 인쇄`,
     icon: ICON_PATH,
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
@@ -54,10 +71,12 @@ function createMainWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  // 분석 창 등 다른 곳을 클릭해도 뒤로 가려지지 않고, 닫을 때까지 앞에 남는다
+  mainWindow.setAlwaysOnTop(true);
   // 렌더러의 <title>이 윈도우 제목을 덮어쓰지 않도록 막고 버전 포함 제목을 유지.
   mainWindow.webContents.on('page-title-updated', (e) => {
     e.preventDefault();
-    mainWindow?.setTitle(APP_TITLE);
+    mainWindow?.setTitle(`${APP_TITLE} — 마킹 인쇄`);
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -69,9 +88,35 @@ function createMainWindow() {
   // (자동 오픈 시 Chromium DevTools 자체가 Autofill / source-map fetch 등에서
   // -32601 / "Failed to fetch" 같은 무해한 콘솔 로그를 쏟아내 노이즈를 만듦.)
 
+  mainWindow.on('close', (e) => {
+    // 숨기기만 한다. 다시 열면 조합 목록이 그대로 있다
+    if (quitting) return;
+    e.preventDefault();
+    settingsWindow?.close();
+    manualInputWindow?.close();
+    mainWindow?.hide();
+    if (briefingWindow?.isVisible()) briefingWindow.focus();
+  });
+
+  mainWindow.webContents.on('did-start-loading', () => {
+    printListReady = false;
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
+    printListReady = false;
   });
+}
+
+function showWindow(win: BrowserWindow) {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function openPrintWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) showWindow(mainWindow);
+  else createMainWindow();
 }
 
 function createSettingsWindow() {
@@ -158,7 +203,7 @@ function createManualInputWindow() {
 
 function createBriefingWindow() {
   if (briefingWindow && !briefingWindow.isDestroyed()) {
-    briefingWindow.focus();
+    showWindow(briefingWindow);
     return;
   }
 
@@ -169,7 +214,7 @@ function createBriefingWindow() {
     height: Math.min(900, area.height),
     minWidth: Math.min(1024, area.width),
     minHeight: Math.min(660, area.height),
-    title: 'WinSpot OMR Marker — WinSpot 분석',
+    title: BRIEFING_TITLE,
     icon: ICON_PATH,
     autoHideMenuBar: true,
     backgroundColor: '#101216',
@@ -182,15 +227,40 @@ function createBriefingWindow() {
   });
 
   briefingWindow.setMenuBarVisibility(false);
+  briefingWindow.on('page-title-updated', (e) => e.preventDefault());
   loadRenderer(briefingWindow, 'briefing');
 
   briefingWindow.once('ready-to-show', () => {
     briefingWindow?.show();
   });
 
+  briefingWindow.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    briefingWindow?.hide();
+  });
+
   briefingWindow.on('closed', () => {
     briefingWindow = null;
   });
+}
+
+function createTray() {
+  tray = new Tray(ICON_PATH);
+  tray.setToolTip(APP_TITLE);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'WinSpot 분석', click: () => createBriefingWindow() },
+      {
+        label: '마킹 인쇄',
+        // 로그인 전이면 로그인 화면부터
+        click: () => (getStatus().loggedIn ? openPrintWindow() : createBriefingWindow()),
+      },
+      { type: 'separator' },
+      { label: '종료', click: () => app.quit() },
+    ]),
+  );
+  tray.on('click', () => createBriefingWindow());
 }
 
 function broadcastSettingsChanged(settings: AppSettings) {
@@ -203,11 +273,13 @@ function broadcastSettingsChanged(settings: AppSettings) {
 
 function registerIpc() {
   ipcMain.handle('file:open', async (): Promise<OpenFileResult> => {
-    const result = await dialog.showOpenDialog({
+    const options: Electron.OpenDialogOptions = {
       title: '로또 조합 파일 열기',
       filters: [{ name: 'Text', extensions: ['txt'] }],
       properties: ['openFile'],
-    });
+    };
+    // 항상 앞에 있는 인쇄 창에 가려지지 않도록 그 창에 붙여 띄운다
+    const result = await (mainWindow ? dialog.showOpenDialog(mainWindow, options) : dialog.showOpenDialog(options));
     if (result.canceled || result.filePaths.length === 0) {
       return { canceled: true, combinations: [], invalidLineCount: 0 };
     }
@@ -264,19 +336,38 @@ function registerIpc() {
     }
   });
 
-  // WinSpot 분석 창 → 메인 창 인쇄 목록 (수동 입력과 달리 5개씩 번호 그룹으로 들어간다)
-  ipcMain.handle('print-list:add', async (_event, groups: number[][]) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('print-list:added', groups);
+  // WinSpot 분석 창 → 인쇄 목록 (수동 입력과 달리 5개씩 번호 그룹으로 들어간다). 담은 뒤 인쇄 창을 연다
+  ipcMain.handle('print-list:add', async (_event, groups: unknown) => {
+    if (!Array.isArray(groups) || groups.length === 0) return 0;
+    const request: PrintListRequest = { id: ++printListSeq, groups };
+    const added = new Promise<number>((resolve) => printListWaiters.set(request.id, resolve));
+    if (mainWindow && !mainWindow.isDestroyed() && printListReady) {
+      mainWindow.webContents.send('print-list:added', request);
+    } else {
+      pendingPrintList.push(request);
     }
+    openPrintWindow();
+    return added;
   });
+
+  ipcMain.on('print-list:result', (_event, id: number, added: number) => {
+    printListWaiters.get(id)?.(added);
+    printListWaiters.delete(id);
+  });
+
+  ipcMain.handle('print-list:take', async () => {
+    printListReady = true;
+    const requests = pendingPrintList;
+    pendingPrintList = [];
+    return requests;
+  });
+
+  ipcMain.handle('print-window:open', async () => openPrintWindow());
+
+  ipcMain.handle('print-window:close', async () => mainWindow?.close());
 
   ipcMain.handle('clipboard:write', async (_event, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);
-  });
-
-  ipcMain.handle('briefing:open', async () => {
-    createBriefingWindow();
   });
 
   ipcMain.handle('winspot:status', async () => getStatus());
@@ -288,7 +379,12 @@ function registerIpc() {
     return login(serverUrl, username.trim(), password);
   });
 
-  ipcMain.handle('winspot:logout', async () => logout());
+  ipcMain.handle('winspot:logout', async () => {
+    const status = logout();
+    // 분석 창이 로그인 화면으로 돌아간다. 인쇄 창은 닫는다(목록은 남는다)
+    if (mainWindow?.isVisible()) mainWindow.close();
+    return status;
+  });
 
   ipcMain.handle('winspot:set-photo', async (_event, photo: unknown) => setPhoto(photo));
 
@@ -364,10 +460,8 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    const win = briefingWindow ?? mainWindow;
+    if (win) showWindow(win);
   });
 
   app.whenReady().then(() => {
@@ -375,11 +469,16 @@ if (!gotSingleInstanceLock) {
       app.setAppUserModelId('com.winspot.omr-marker');
     }
     registerIpc();
-    createMainWindow();
+    createTray();
+    createBriefingWindow();
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+      if (BrowserWindow.getAllWindows().length === 0) createBriefingWindow();
     });
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
   });
 
   app.on('window-all-closed', () => {

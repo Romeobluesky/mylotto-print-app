@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
-import { cn } from '@/lib/utils';
+import { cn, printListMessage } from '@/lib/utils';
+import { notifyUsageChanged } from './UsageBadge';
 import { Ball, Chip, ChoiceButton, ballClass } from './analysis/ui';
 
 /**
@@ -282,6 +283,7 @@ export function AiAssistant({
       if (ev.type === 'done' || ev.type === 'error' || ev.type === 'end') {
         setActiveRequest(null);
         void loadUsage();
+        notifyUsageChanged();
       }
     });
   }, [showResult, loadUsage]);
@@ -347,11 +349,11 @@ export function AiAssistant({
     if (!result) return;
     const groups = result.combinations.filter((_, i) => checked.has(i)).map((c) => c.numbers);
     if (groups.length === 0) return;
-    await ipc.addToPrintList(groups);
+    const added = await ipc.addToPrintList(groups);
     // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
     const rec = await ipc.winspotRecordPicks({ inning, label: pickNote || null, pool, combos: groups });
     setAddedMsg(
-      `${groups.length}개 조합을 인쇄 목록에 추가했습니다.` +
+      printListMessage(groups.length, added) +
         (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
     );
   };

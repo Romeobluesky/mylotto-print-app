@@ -250,14 +250,14 @@ export async function login(serverUrl: string, username: string, password: strin
   try {
     const { status, data } = await httpJson('POST', '/api/app/auth/login', { body: { username, password } });
     if (status !== 200) {
-      return { ok: false, error: errorMessage(data, `로그인에 실패했습니다. (HTTP ${status})`) };
+      return { ok: false, error: errorMessage(data, `로그인에 실패했습니다. (HTTP ${status})`), unavailable: status >= 500 };
     }
     const problem = versionProblem(data as TokenResponse);
-    if (problem) return { ok: false, error: problem };
+    if (problem) return { ok: false, error: problem, unavailable: true };
     applyTokens(data as TokenResponse);
     return { ok: true, data: getStatus() };
   } catch (e) {
-    return { ok: false, error: networkError(e) };
+    return { ok: false, error: networkError(e), unavailable: true };
   }
 }
 

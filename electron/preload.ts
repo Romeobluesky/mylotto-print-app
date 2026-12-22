@@ -15,6 +15,7 @@ import type {
   WinspotPickRequest,
   WinspotBriefingResponse,
   WinspotDeepResponse,
+  PrintListRequest,
 } from '@shared/index';
 
 const api: ApiBridge = {
@@ -47,13 +48,14 @@ const api: ApiBridge = {
       ipcRenderer.removeListener('manual-input:submitted', handler);
     };
   },
-  openBriefingWindow: () => ipcRenderer.invoke('briefing:open') as Promise<void>,
   winspotStatus: () => ipcRenderer.invoke('winspot:status') as Promise<WinspotStatus>,
   winspotLogin: (serverUrl: string, username: string, password: string) =>
     ipcRenderer.invoke('winspot:login', serverUrl, username, password) as Promise<
       WinspotResult<WinspotStatus>
     >,
   winspotLogout: () => ipcRenderer.invoke('winspot:logout') as Promise<WinspotStatus>,
+  openPrintWindow: () => ipcRenderer.invoke('print-window:open') as Promise<void>,
+  closePrintWindow: () => ipcRenderer.invoke('print-window:close') as Promise<void>,
   winspotSetPhoto: (photo: string | null) =>
     ipcRenderer.invoke('winspot:set-photo', photo) as Promise<WinspotResult<WinspotStatus>>,
   winspotGet: <T,>(path: string) =>
@@ -79,9 +81,11 @@ const api: ApiBridge = {
       ipcRenderer.removeListener('ai:event', handler);
     };
   },
-  addToPrintList: (groups: number[][]) => ipcRenderer.invoke('print-list:add', groups) as Promise<void>,
-  onPrintListAdd: (callback: (groups: number[][]) => void) => {
-    const handler = (_event: IpcRendererEvent, groups: number[][]) => callback(groups);
+  addToPrintList: (groups: number[][]) => ipcRenderer.invoke('print-list:add', groups) as Promise<number>,
+  takePrintList: () => ipcRenderer.invoke('print-list:take') as Promise<PrintListRequest[]>,
+  reportPrintListAdded: (id: number, added: number) => ipcRenderer.send('print-list:result', id, added),
+  onPrintListAdd: (callback: (request: PrintListRequest) => void) => {
+    const handler = (_event: IpcRendererEvent, request: PrintListRequest) => callback(request);
     ipcRenderer.on('print-list:added', handler);
     return () => {
       ipcRenderer.removeListener('print-list:added', handler);

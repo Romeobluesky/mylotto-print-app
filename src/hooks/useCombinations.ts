@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 export type CombinationSource = 'file' | 'manual' | 'ai';
 
@@ -12,30 +12,45 @@ export interface CombinationItem {
 
 let _seq = 0;
 const nextId = () => `c_${Date.now()}_${++_seq}`;
+/** 순서가 달라도 같은 번호면 같은 조합 */
+const keyOf = (numbers: number[]) => [...numbers].sort((a, b) => a - b).join(',');
 const nextBatch = () => `b_${Date.now()}_${++_seq}`;
 
 export function useCombinations() {
-  const [items, setItems] = useState<CombinationItem[]>([]);
+  const [items, setItemsState] = useState<CombinationItem[]>([]);
+  /** 연달아 추가해도 중복 검사가 최신 목록을 보도록 상태와 함께 갱신한다 */
+  const itemsRef = useRef<CombinationItem[]>([]);
+  const setItems = useCallback((update: (prev: CombinationItem[]) => CombinationItem[]) => {
+    itemsRef.current = update(itemsRef.current);
+    setItemsState(itemsRef.current);
+  }, []);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  /** 목록 끝에 새 묶음으로 추가 (5개씩 새 번호 그룹) */
-  const addMany = useCallback((groups: number[][], source: CombinationSource = 'file') => {
-    const batch = nextBatch();
-    setItems((prev) => [...prev, ...groups.map((numbers) => ({ id: nextId(), numbers, source, batch }))]);
-  }, []);
-
-  const replaceAll = useCallback((groups: number[][]) => {
-    const batch = nextBatch();
-    setItems(groups.map((numbers) => ({ id: nextId(), numbers, source: 'file' as const, batch })));
-    setSelectedIds(new Set());
-  }, []);
+  /**
+   * 목록 끝에 새 묶음으로 추가 (5개씩 새 번호 그룹). 이미 목록에 있는 조합은 빼고, 실제로 추가한 개수를 돌려준다.
+   * 파일 안에서 같은 줄이 되풀이되는 것은 일부러 여러 장 사는 경우이므로 그대로 둔다.
+   */
+  const addMany = useCallback((groups: number[][], source: CombinationSource): number => {
+    const seen = new Set(itemsRef.current.map((it) => keyOf(it.numbers)));
+    const fresh = groups.filter((numbers) => {
+      const key = keyOf(numbers);
+      if (seen.has(key)) return false;
+      if (source === 'ai') seen.add(key);
+      return true;
+    });
+    if (fresh.length > 0) {
+      const batch = nextBatch();
+      setItems((prev) => [...prev, ...fresh.map((numbers) => ({ id: nextId(), numbers, source, batch }))]);
+    }
+    return fresh.length;
+  }, [setItems]);
 
   const prependManual = useCallback((groups: number[][]) => {
     setItems((prev) => [
       ...groups.map((numbers) => ({ id: nextId(), numbers, source: 'manual' as const, batch: 'manual' })),
       ...prev,
     ]);
-  }, []);
+  }, [setItems]);
 
   const toggle = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -60,12 +75,12 @@ export function useCombinations() {
   const removeSelected = useCallback(() => {
     setItems((prev) => prev.filter((it) => !selectedIds.has(it.id)));
     setSelectedIds(new Set());
-  }, [selectedIds]);
+  }, [selectedIds, setItems]);
 
   const removeAll = useCallback(() => {
-    setItems([]);
+    setItems(() => []);
     setSelectedIds(new Set());
-  }, []);
+  }, [setItems]);
 
   const selectAll = useCallback(() => {
     setSelectedIds(new Set(items.map((it) => it.id)));
@@ -89,7 +104,6 @@ export function useCombinations() {
     selectedNumbers,
     allSelected,
     addMany,
-    replaceAll,
     prependManual,
     toggle,
     setSelected,

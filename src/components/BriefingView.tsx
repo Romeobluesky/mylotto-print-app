@@ -7,9 +7,9 @@ import {
   History,
   Layers,
   Loader2,
-  LogIn,
   LogOut,
   Newspaper,
+  Printer,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
@@ -27,12 +27,12 @@ import type {
 import logoUrl from '@/assets/winspot-ci.png';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ipc } from '@/ipc/client';
 import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits, ballClass, ballFadedClass } from './analysis/ui';
 import { AiAssistant } from './AiAssistant';
+import { LoginForm } from './LoginForm';
 import { DeepAnalysisView } from './DeepAnalysisView';
+import { UsageBadge, notifyUsageChanged } from './UsageBadge';
 import { ProfilePhoto } from './ProfilePhoto';
 import { ReviewView } from './ReviewView';
 import { cn } from '@/lib/utils';
@@ -92,6 +92,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
       setState('generating');
       setError('');
       const r = await ipc.winspotGenerateBriefing(inning, force);
+      notifyUsageChanged();
       if (r.ok && r.data.briefing) {
         setBriefing(r.data.briefing);
         setState('ready');
@@ -341,59 +342,6 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
         <p className="text-[13px] text-muted-foreground">이 회차에는 비교할 AI 제안·인쇄 기록이 없습니다.</p>
       )}
     </section>
-  );
-}
-
-/* ── 로그인 ── */
-
-function LoginForm({ status, onLoggedIn }: { status: WinspotStatus; onLoggedIn: (s: WinspotStatus) => void }) {
-  const [serverUrl, setServerUrl] = useState(status.serverUrl);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!username || !password) {
-      setError('아이디와 비밀번호를 입력해 주세요.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const r = await ipc.winspotLogin(serverUrl, username, password);
-    setBusy(false);
-    setPassword('');
-    if (r.ok) onLoggedIn(r.data);
-    else setError(r.error);
-  };
-
-  return (
-    <div className="flex h-full items-center justify-center p-6">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-7">
-        <div>
-          <h1 className="text-lg font-semibold">WinSpot 로그인</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">WinSpot 웹과 같은 아이디·비밀번호를 사용합니다.</p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="ws-user">아이디</Label>
-          <Input id="ws-user" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="ws-pass">비밀번호</Label>
-          <Input id="ws-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        <details className="text-[13px]">
-          <summary className="cursor-pointer text-muted-foreground">서버 주소</summary>
-          <Input className="mt-1.5" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
-        </details>
-        {error && <p className="text-[13px] text-destructive">{error}</p>}
-        <Button type="submit" className="w-full gap-1.5" disabled={busy}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-          로그인
-        </Button>
-      </form>
-    </div>
   );
 }
 
@@ -709,13 +657,19 @@ function ScrollPane({ hidden, children }: { hidden?: boolean; children: React.Re
   );
 }
 
+/** 이보다 오래된 데이터는 창을 다시 열 때 새로 불러온다 */
+const STALE_MS = 60 * 60 * 1000;
+
 export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('briefing');
 
+  const loadedAt = useRef(0);
+
   const load = useCallback(async () => {
+    loadedAt.current = Date.now();
     setLoading(true);
     const [draws, hotcool, special, oddeven] = await Promise.all([
       ipc.winspotGet<WinspotLatestDraws>('/api/app/draws/latest?count=5'),
@@ -749,6 +703,16 @@ export function BriefingView() {
     if (status?.loggedIn) void load();
   }, [status?.loggedIn, load]);
 
+  // 트레이에 오래 있다가 다시 열면 그사이 회차가 바뀌었을 수 있으므로 새로 불러온다
+  useEffect(() => {
+    if (!status?.loggedIn) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_MS) void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [status?.loggedIn, load]);
+
   const handleLogout = async () => {
     setData(null);
     setStatus(await ipc.winspotLogout());
@@ -758,7 +722,7 @@ export function BriefingView() {
   if (!status.loggedIn) {
     return (
       <div className="winspot h-screen bg-background text-foreground">
-        <LoginForm status={status} onLoggedIn={setStatus} />
+        <LoginForm status={status} onLoggedIn={setStatus} onPrintOnly={() => void ipc.openPrintWindow()} />
       </div>
     );
   }
@@ -782,7 +746,7 @@ export function BriefingView() {
               aria-current={tab === k ? 'page' : undefined}
               onClick={() => setTab(k)}
               className={cn(
-                'flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 tab === k
                   ? 'bg-primary font-semibold text-primary-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -794,7 +758,12 @@ export function BriefingView() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          {status.userName && <span className="mr-2 text-[13px] text-muted-foreground">{status.userName}님</span>}
+          <UsageBadge refreshKey={tab} />
+          <Button size="sm" variant="outline" className="mr-3 h-9 gap-2" onClick={() => void ipc.openPrintWindow()}>
+            <Printer className="h-4 w-4" />
+            마킹 인쇄
+          </Button>
+          {status.userName && <span className="mr-2 hidden whitespace-nowrap text-[13px] text-muted-foreground xl:inline">{status.userName}님</span>}
           <span className="mr-2">
             <ProfilePhoto status={status} onChange={setStatus} />
           </span>
@@ -818,13 +787,13 @@ export function BriefingView() {
       </div>
 
       {tab === 'deep' && (
-        <ScrollPane key="deep">
+        <ScrollPane key={`deep-${nextNo}`}>
           <DeepAnalysisView />
         </ScrollPane>
       )}
 
       {tab === 'review' && (
-        <ScrollPane key="review">
+        <ScrollPane key={`review-${nextNo}`}>
           <ReviewView />
         </ScrollPane>
       )}

@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, RefreshCw, Wand2 } from 'lucide-react';
-import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotGenerateResult } from '@shared/index';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, RefreshCw, Wand2 } from 'lucide-react';
+import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
-import { cn } from '@/lib/utils';
-import { Ball, BallRow, Chip, ChoiceButton, Panel } from './analysis/ui';
+import { cn, printListMessage } from '@/lib/utils';
+import { notifyUsageChanged } from './UsageBadge';
+import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits } from './analysis/ui';
 
 /**
  * 심층 분석
  * 볼 카테고리를 고르면 AI 가 주력 지표와 종합해 일치 번호 · 엇갈리는 번호 · 조합 조건을 정리한다.
+ * 지난 회차도 그 직전까지의 데이터만으로 분석해 실제 추첨 결과와 비교할 수 있다(복습).
  * 분석은 서버에서 만들어 저장하므로, 창을 닫거나 탭을 옮겨도 이어진다.
  */
 
@@ -72,9 +74,196 @@ function CategoryPicker({
   );
 }
 
+/* ── 회차 선택 ── */
+
+function RoundPicker({ data, onPick }: { data: WinspotDeepResponse; onPick: (inning: number) => void }) {
+  const { inning, nextNo, minInning } = data;
+  const past = inning < nextNo;
+  const [text, setText] = useState('');
+  useEffect(() => setText(past ? String(inning) : ''), [inning, past]);
+  const typed = Number(text);
+  const valid = Number.isInteger(typed) && typed >= minInning && typed < nextNo;
+  const go = () => {
+    if (valid && typed !== inning) onPick(typed);
+  };
+
+  return (
+    <>
+      {/* 스크롤해도 어느 회차를 보고 있는지 알 수 있게 위에 고정한다 */}
+      <div className="sticky -top-5 z-20 bg-background pb-2 pt-2" data-round-bar>
+        <div className="flex min-h-[52px] flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-2">
+          <ChoiceButton selected={!past} onClick={() => onPick(nextNo)}>
+            다음 회차 {nextNo}회
+          </ChoiceButton>
+          <ChoiceButton selected={past} onClick={() => !past && onPick(nextNo - 1)}>
+            지난 회차 복습
+          </ChoiceButton>
+          {past && (
+            <form
+              className="ml-2 flex items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                go();
+              }}
+            >
+              <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="이전 회차" disabled={inning <= minInning} onClick={() => onPick(inning - 1)}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Input value={text} onChange={(e) => setText(e.target.value)} onBlur={go} className="h-8 w-20 text-center tabular-nums" inputMode="numeric" aria-label="복습할 회차" />
+              <span className="text-[13px]">회</span>
+              <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label="다음 회차" disabled={inning >= nextNo - 1} onClick={() => onPick(inning + 1)}>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+              {!valid && (
+                <span className="ml-1 text-[13px] text-destructive">
+                  {minInning}~{nextNo - 1}회 사이로 입력해 주세요.
+                </span>
+              )}
+            </form>
+          )}
+          <p className="ml-auto flex items-center gap-2.5 text-[13px]" aria-live="polite">
+            {data.result && (
+              <span className="tabular-nums text-muted-foreground">
+                {data.result.agree.size}개 중 {data.result.agree.hits.length}개 적중
+              </span>
+            )}
+            <span className={cn('rounded-md px-2.5 py-1 text-[15px] font-semibold tabular-nums', past ? 'bg-amber-400/15 text-amber-200' : 'bg-primary/20')}>
+              {inning}회 {past ? '복습 중' : '분석'}
+            </span>
+          </p>
+        </div>
+      </div>
+      {past && data.history.length > 0 && (
+        <div className="flex items-start gap-3 px-1">
+          <span className="shrink-0 pt-1 text-[13px] text-muted-foreground">분석한 회차</span>
+          <div className="flex flex-wrap gap-1.5">
+            {data.history.map((h) => (
+              <ChoiceButton
+                key={h.inning}
+                selected={h.inning === inning}
+                title={`일치하는 번호 ${h.size}개 중 ${h.hits}개 적중 (무작위 기대 ${h.expected}개)${h.practice ? '' : ' · 추첨 전에 한 분석'}`}
+                onClick={() => onPick(h.inning)}
+              >
+                {h.inning}회 <span className="tabular-nums">{h.hits}/{h.size}</span>
+              </ChoiceButton>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── 추첨 결과와 비교 ── */
+
+const PLACES = {
+  agree: { label: '일치', tone: 'good' },
+  conflict: { label: '엇갈림', tone: 'warn' },
+  none: { label: '안 고름', tone: 'neutral' },
+} as const;
+
+function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: string) => string }) {
+  const diff = Math.round((r.agree.hits.length - r.agree.expected) * 100) / 100;
+  const checks = r.conditions.length + r.positions.length;
+  const passed = [...r.conditions, ...r.positions].filter((c) => c.passed).length;
+  return (
+    <Panel title="추첨 결과와 비교" subtitle={r.draw.date ?? undefined}>
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+        <div className="flex items-center gap-1.5">
+          {r.draw.numbers.map((n) => (
+            <Ball key={n} n={n} size="lg" />
+          ))}
+          {r.draw.bonus !== null && (
+            <>
+              <span className="px-0.5 text-muted-foreground">+</span>
+              <Ball n={r.draw.bonus} size="lg" />
+            </>
+          )}
+        </div>
+        <p className="text-sm">
+          일치하는 번호 {r.agree.size}개 중 <b className="text-lg font-semibold tabular-nums">{r.agree.hits.length}개</b> 적중
+          <span className="ml-2 text-[13px] text-muted-foreground">
+            무작위 기대 {r.agree.expected}개보다 {diff === 0 ? '차이 없음' : `${Math.abs(diff)}개 ${diff > 0 ? '많음' : '적음'}`}
+          </span>
+        </p>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-8 border-t pt-4">
+        <div>
+          <h3 className="mb-2.5 text-sm font-semibold">당첨번호를 어떻게 봤나</h3>
+          <ul className="space-y-2.5">
+            {r.winners.map((w) => (
+              <li key={w.num} className="flex items-start gap-3">
+                <Ball n={w.num} />
+                <Chip tone={PLACES[w.place].tone} className="mt-1.5 w-14 justify-center">
+                  {PLACES[w.place].label}
+                </Chip>
+                <span className="pt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+                  {w.signals.length ? w.signals.map(labelOf).join(', ') : '가리킨 지표 없음'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="mb-2.5 text-sm font-semibold">
+            조건을 지켰나
+            {checks > 0 && <span className="ml-2 text-[13px] font-normal text-muted-foreground">{checks}개 중 {passed}개 만족</span>}
+          </h3>
+          {checks === 0 ? (
+            <p className="text-[13px] text-muted-foreground">이 분석에는 조건이 없었습니다.</p>
+          ) : (
+            <ul className="space-y-1.5 text-[13px]">
+              {r.conditions.map((c) => (
+                <li key={c.kind} className="flex items-center gap-3">
+                  <span className="w-44">
+                    {c.label} {c.min === c.max ? c.min : `${c.min}~${c.max}`}
+                  </span>
+                  <span className="w-24 tabular-nums text-muted-foreground">실제 {c.value}</span>
+                  <Chip tone={c.passed ? 'good' : 'bad'}>{c.passed ? '만족' : '벗어남'}</Chip>
+                </li>
+              ))}
+              {r.positions.map((c) => (
+                <li key={`p${c.position}`} className="flex items-center gap-3">
+                  <span className="flex w-44 items-center gap-1.5">
+                    {c.position}자리 <Traits value={c.rule} />
+                  </span>
+                  <span className="w-24 tabular-nums text-muted-foreground">실제 {c.num}번</span>
+                  <Chip tone={c.passed ? 'good' : 'bad'}>{c.passed ? '만족' : '벗어남'}</Chip>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <details className="group mt-5 border-t pt-4">
+        <summary className="flex cursor-pointer list-none items-center text-sm font-semibold">
+          지표별 적중
+          <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1.5 text-[13px]">
+          {r.signals.map((g) => (
+            <div key={g.id} className="flex items-center gap-3">
+              <span className="w-40">{labelOf(g.id)}</span>
+              <span className="tabular-nums">
+                {g.size}개 중 <b className="font-semibold">{g.hits}개</b>
+              </span>
+              <span className="ml-auto tabular-nums text-muted-foreground">기대 {g.expected}</span>
+            </div>
+          ))}
+        </div>
+      </details>
+      <p className="mt-4 text-xs text-muted-foreground">한 회차의 차이는 대부분 우연입니다. 여러 회차를 복습해 보고 판단하세요.</p>
+    </Panel>
+  );
+}
+
 /* ── 조합 만들기 ── */
 
-function ComboMaker({ analysis }: { analysis: WinspotDeepAnalysis }) {
+/** draw 가 있으면 복습: 만든 조합을 당첨번호와 비교만 하고 인쇄 목록에는 넣지 않는다 */
+function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: WinspotDeepResult['draw'] | null }) {
   const c = analysis.content;
   const pool = useMemo(() => c.agree.map((a) => a.num).sort((a, b) => a - b), [c]);
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -100,6 +289,7 @@ function ComboMaker({ analysis }: { analysis: WinspotDeepAnalysis }) {
     if (!Number.isInteger(n) || n < 1 || n > 50) return setError('조합 수는 1~50 사이로 입력해 주세요.');
     setBusy(true);
     const r = await ipc.winspotGenerate({
+      inning: analysis.inning,
       pool,
       count: n,
       positionRules: useRules && hasRules ? (c.position_rules as PositionRule[]) : undefined,
@@ -114,14 +304,16 @@ function ComboMaker({ analysis }: { analysis: WinspotDeepAnalysis }) {
   const addToPrint = async () => {
     const combos = (result?.combinations ?? []).filter((_, i) => checked.has(i)).map((x) => x.numbers);
     if (combos.length === 0) return;
-    await ipc.addToPrintList(combos);
+    const added = await ipc.addToPrintList(combos);
     const rec = await ipc.winspotRecordPicks({ inning: analysis.inning, label: '심층 분석', pool, combos });
-    setMessage(`${combos.length}개 조합을 인쇄 목록에 추가했습니다.`);
-    setError(rec.ok ? '' : `인쇄 목록에는 추가했지만 복기 기록은 저장하지 못했습니다: ${rec.error}`);
+    setMessage(printListMessage(combos.length, added));
+    setError(rec.ok ? '' : `복기 기록은 저장하지 못했습니다: ${rec.error}`);
   };
 
+  const hitsOf = (nums: number[]) => nums.filter((n) => draw?.numbers.includes(n)).length;
+
   return (
-    <Panel title="조합 만들기" subtitle="쓰지 않을 조건은 끄세요">
+    <Panel title={draw ? '조합 만들어 비교하기' : '조합 만들기'} subtitle="쓰지 않을 조건은 끄세요">
       <div className="grid grid-cols-2 gap-x-8 gap-y-3">
         {c.conditions.map((x) => (
           <label key={x.kind} className="flex cursor-pointer items-start gap-2.5">
@@ -171,14 +363,29 @@ function ComboMaker({ analysis }: { analysis: WinspotDeepAnalysis }) {
               {result.passedCount < Number(count) ? '입니다. 더 필요하면 조건을 일부 꺼 주세요.' : ' 중에서 무작위로 골랐습니다.'}
             </p>
             {message && <p className="ml-auto text-[13px] text-emerald-300">{message}</p>}
-            {result.combinations.length > 0 && (
+            {!draw && result.combinations.length > 0 && (
               <Button size="sm" variant="outline" className={cn(!message && 'ml-auto')} onClick={() => void addToPrint()} disabled={checked.size === 0}>
                 {checked.size}개 인쇄 목록에 추가
               </Button>
             )}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {result.combinations.map((x, i) => (
+            {draw &&
+              [...result.combinations]
+                .sort((x, y) => hitsOf(y.numbers) - hitsOf(x.numbers))
+                .map((x) => (
+                  <div key={x.numbers.join('-')} className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2">
+                    <div className="flex gap-2">
+                      {x.numbers.map((n) => (
+                        <Ball key={n} n={n} size="sm" state={draw.numbers.includes(n) ? 'hit' : draw.bonus === n ? 'bonus' : 'miss'} />
+                      ))}
+                    </div>
+                    <span className={cn('ml-auto text-[13px] tabular-nums', hitsOf(x.numbers) >= 3 ? 'font-semibold' : 'text-muted-foreground')}>
+                      {hitsOf(x.numbers)}개 적중
+                    </span>
+                  </div>
+                ))}
+            {!draw && result.combinations.map((x, i) => (
               <label key={x.numbers.join('-')} className="flex cursor-pointer items-center gap-3 rounded-lg bg-muted/50 px-3 py-2">
                 <Checkbox checked={checked.has(i)} onCheckedChange={() => setChecked((s) => flip(s, i))} />
                 <BallRow nums={x.numbers} />
@@ -196,18 +403,20 @@ function ComboMaker({ analysis }: { analysis: WinspotDeepAnalysis }) {
 
 /* ── 결과 ── */
 
-function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: string) => string; nameOf: (key: string) => string }) {
+function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result: WinspotDeepResult | null; labelOf: (id: string) => string; nameOf: (key: string) => string }) {
   const c = a.content;
   const [selected, setSelected] = useState<number | null>(c.agree[0]?.num ?? null);
   const maxEvidence = Math.max(1, ...c.agree.map((x) => x.evidence.length));
   const agree = c.agree.find((x) => x.num === selected);
   const conflict = c.conflict.find((x) => x.num === selected);
+  const draw = result?.draw ?? null;
+  const stateOf = (n: number) => (!draw ? 'plain' : draw.numbers.includes(n) ? 'hit' : draw.bonus === n ? 'bonus' : 'miss');
 
   return (
     <div className="space-y-4">
       {!a.verified && (
         <div className="rounded-lg bg-amber-400/10 px-4 py-3 text-[13px] text-amber-200">
-          <b className="font-semibold">AI 가 쓴 내용 일부가 데이터와 맞지 않습니다.</b> 복기 기록에는 넣지 않았습니다.
+          <b className="font-semibold">AI 가 쓴 내용 일부가 데이터와 맞지 않습니다.</b> {!c.practice && '복기 기록에는 넣지 않았습니다.'}
           <ul className="mt-1 list-disc pl-4">
             {a.issues.map((s, i) => (
               <li key={i}>{s}</li>
@@ -215,6 +424,8 @@ function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: 
           </ul>
         </div>
       )}
+
+      {result && <ResultCompare r={result} labelOf={labelOf} />}
 
       <div className="grid grid-cols-2 items-start gap-4">
         <Panel title={`일치하는 번호 ${c.agree.length}개`} subtitle="근거가 강한 순">
@@ -230,7 +441,7 @@ function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: 
                   selected === x.num ? 'bg-primary/20' : 'hover:bg-muted/60',
                 )}
               >
-                <Ball n={x.num} />
+                <Ball n={x.num} state={stateOf(x.num)} />
                 <span className="flex gap-1" aria-hidden="true">
                   {Array.from({ length: maxEvidence }, (_, i) => (
                     <span key={i} className={cn('h-1.5 w-4 rounded-full', i < x.evidence.length ? 'bg-primary' : 'bg-muted')} />
@@ -242,7 +453,7 @@ function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: 
           </div>
         </Panel>
 
-        <div className="sticky top-0 space-y-4">
+        <div className="sticky top-16 space-y-4">
           <section className="min-h-[168px] rounded-xl border bg-card p-5" aria-live="polite">
             {(agree || conflict) && selected !== null && (
               <>
@@ -283,7 +494,7 @@ function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: 
                       selected === x.num && 'ring-2 ring-primary',
                     )}
                   >
-                    <Ball n={x.num} />
+                    <Ball n={x.num} state={stateOf(x.num)} />
                   </button>
                 ))}
               </div>
@@ -309,7 +520,7 @@ function Result({ a, labelOf, nameOf }: { a: WinspotDeepAnalysis; labelOf: (id: 
         </div>
       </div>
 
-      <ComboMaker analysis={a} />
+      <ComboMaker analysis={a} draw={draw} />
     </div>
   );
 }
@@ -323,8 +534,14 @@ export function DeepAnalysisView() {
   const [selected, setSelected] = useState<string[]>(loadSelection);
   const [open, setOpen] = useState(false);
 
+  /** 보고 있는 회차. null = 다음 회차 */
+  const [inning, setInning] = useState<number | null>(null);
+  const current = useRef<number | null>(null);
+
   const load = useCallback(async () => {
-    const r = await ipc.winspotGet<WinspotDeepResponse>('/api/app/deep');
+    const want = current.current;
+    const r = await ipc.winspotGet<WinspotDeepResponse>(`/api/app/deep${want === null ? '' : `?inning=${want}`}`);
+    if (want !== current.current) return; // 그사이 다른 회차로 옮겼으면 버린다
     if (r.ok) {
       setData(r.data);
       setError('');
@@ -333,14 +550,27 @@ export function DeepAnalysisView() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, inning]);
+
+  const pick = (n: number) => {
+    const next = data && n >= data.nextNo ? null : n;
+    current.current = next;
+    setInning(next);
+    setOpen(false);
+  };
 
   const running = !!data?.job.running;
+  const other = data?.job.otherInning ?? null;
+  // 분석이 끝나면 상단 비용 표시를 새로 고친다
+  const busy = running || other !== null;
   useEffect(() => {
-    if (!running) return;
+    if (busy) return notifyUsageChanged;
+  }, [busy]);
+  useEffect(() => {
+    if (!running && other === null) return;
     const t = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(t);
-  }, [running, load]);
+  }, [running, other, load]);
 
   const change = (keys: string[]) => {
     setSelected(keys);
@@ -353,8 +583,9 @@ export function DeepAnalysisView() {
   const start = async () => {
     setStarting(true);
     setError('');
-    const r = await ipc.winspotStartDeep(null, picked);
+    const r = await ipc.winspotStartDeep(inning, picked);
     setStarting(false);
+    if (inning !== current.current) return;
     if (r.ok) {
       setData(r.data);
       setOpen(false);
@@ -383,14 +614,16 @@ export function DeepAnalysisView() {
   const nameOf = (k: string) => names.get(k) ?? k;
   const a = data.analysis;
   const pickerOpen = open || !a;
-  const locked = running || starting;
+  const locked = running || starting || other !== null;
+  const past = data.inning < data.nextNo;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
+      <RoundPicker data={data} onPick={pick} />
       <header className="flex items-start gap-6 pb-1 pt-2">
         <div className="min-w-0 flex-1">
           <h2 className="select-text text-xl font-semibold leading-snug [text-wrap:balance]">
-            {a ? a.content.headline : `${data.inning}회에서 볼 카테고리를 골라 주세요`}
+            {a ? a.content.headline : past ? `${data.inning}회를 추첨 전으로 돌아가 분석해 봅니다` : `${data.inning}회에서 볼 카테고리를 골라 주세요`}
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
             {a ? (
@@ -399,12 +632,17 @@ export function DeepAnalysisView() {
                   {a.verified ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
                   {a.verified ? '근거 대조 통과' : `근거 대조 실패 ${a.issues.length}건`}
                 </Chip>
+                {past && <Chip>{a.content.practice ? '복습 분석' : '추첨 전에 한 분석'}</Chip>}
                 <span title={a.categories.map(nameOf).join(', ')}>
                   카테고리 {a.categories.length}개로 {new Date(a.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}에 분석
                 </span>
               </>
             ) : (
-              <span>고정수 분석, 통계 A/B/C, 홀짝추세는 항상 함께 봅니다.</span>
+              <span>
+                {past
+                  ? `${data.inning - 1}회까지의 데이터만 씁니다. 당첨번호는 분석이 끝난 뒤 비교와 함께 보여 줍니다.`
+                  : '고정수 분석, 통계 A/B/C, 홀짝추세는 항상 함께 봅니다.'}
+              </span>
             )}
           </div>
         </div>
@@ -424,7 +662,9 @@ export function DeepAnalysisView() {
               {running && <Loader2 className="h-4 w-4 animate-spin" />}
               {running
                 ? `${data.job.elapsedSec}초째 분석 중입니다. 몇 분 걸릴 수 있고, 다른 탭으로 가도 계속됩니다.`
-                : !data.aiReady
+                : other !== null
+                  ? `${other}회를 분석하고 있습니다. 끝나면 시작할 수 있습니다.`
+                  : !data.aiReady
                   ? 'WinSpot 서버에 AI 키가 설정되지 않았습니다.'
                   : picked.length === 0
                     ? '카테고리를 1개 이상 골라 주세요.'
@@ -438,7 +678,7 @@ export function DeepAnalysisView() {
       )}
       {(error || data.job.error) && <p className="text-[13px] text-destructive">{error || data.job.error}</p>}
 
-      {a && <Result key={a.id} a={a} labelOf={(id) => labels.get(id) ?? id} nameOf={nameOf} />}
+      {a && <Result key={a.id} a={a} result={data.result} labelOf={(id) => labels.get(id) ?? id} nameOf={nameOf} />}
 
       <p className="text-xs text-muted-foreground">
         추첨은 매 회차 독립적입니다. 이 분석은 자료를 정리해 줄 뿐, 당첨 확률을 높이지는 않습니다.

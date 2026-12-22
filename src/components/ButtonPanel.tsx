@@ -1,12 +1,11 @@
 import {
-  BarChart3,
   FolderOpen,
-  LogOut,
   Pencil,
   Printer,
   Settings,
   Trash,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,13 +15,12 @@ import { cn } from '@/lib/utils';
 interface Props {
   onOpenFile: () => void;
   onOpenManualInput: () => void;
-  onOpenBriefing: () => void;
   onOpenSettings: () => void;
   onPrintSelected: () => void;
   onToggleSelectAll: (checked: boolean) => void;
   onDeleteSelected: () => void;
   onDeleteAll: () => void;
-  onExit: () => void;
+  onClose: () => void;
   hasItems: boolean;
   hasSelection: boolean;
   allSelected: boolean;
@@ -36,13 +34,12 @@ const neutralDark = 'bg-slate-600 hover:bg-slate-700 text-white border-transpare
 export function ButtonPanel({
   onOpenFile,
   onOpenManualInput,
-  onOpenBriefing,
   onOpenSettings,
   onPrintSelected,
   onToggleSelectAll,
   onDeleteSelected,
   onDeleteAll,
-  onExit,
+  onClose,
   hasItems,
   hasSelection,
   allSelected,
@@ -50,16 +47,6 @@ export function ButtonPanel({
 }: Props) {
   return (
     <div className="flex w-28 shrink-0 flex-col gap-1.5">
-      <Button
-        variant="default"
-        size="sm"
-        onClick={onOpenBriefing}
-        className={cn(baseBtn, 'bg-indigo-600 hover:bg-indigo-700')}
-      >
-        <BarChart3 className={iconCls} />
-        WinSpot 분석
-      </Button>
-      <Separator className="my-1" />
       <Button variant="default" size="sm" onClick={onOpenFile} className={cn(baseBtn)}>
         <FolderOpen className={iconCls} />
         파일 열기
@@ -132,11 +119,11 @@ export function ButtonPanel({
       <Button
         variant="ghost"
         size="sm"
-        onClick={onExit}
+        onClick={onClose}
         className={cn(baseBtn, neutralDark)}
       >
-        <LogOut className={iconCls} />
-        종료
+        <X className={iconCls} />
+        닫기
       </Button>
     </div>
   );

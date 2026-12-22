@@ -89,6 +89,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   paperHeight: 1900,    // 190.0mm — 실측 보정 시 0.1mm 단위로 조정
 };
 
+/** 분석 창에서 인쇄 창으로 보내는 추가 요청 */
+export interface PrintListRequest {
+  id: number;
+  groups: number[][];
+}
+
 export interface ApiBridge {
   openFile: () => Promise<OpenFileResult>;
   listPrinters: () => Promise<PrinterInfo[]>;
@@ -103,10 +109,13 @@ export interface ApiBridge {
   closeManualInputWindow: () => Promise<void>;
   submitManualInput: (groups: number[][]) => Promise<void>;
   onManualInputSubmit: (callback: (groups: number[][]) => void) => () => void;
-  openBriefingWindow: () => Promise<void>;
   winspotStatus: () => Promise<WinspotStatus>;
   winspotLogin: (serverUrl: string, username: string, password: string) => Promise<WinspotResult<WinspotStatus>>;
   winspotLogout: () => Promise<WinspotStatus>;
+  /** 마킹 인쇄 창 열기 (이미 열려 있으면 앞으로) */
+  openPrintWindow: () => Promise<void>;
+  /** 마킹 인쇄 창 닫기 (숨기기만 하므로 조합 목록은 남는다) */
+  closePrintWindow: () => Promise<void>;
   winspotSetPhoto: (photo: string | null) => Promise<WinspotResult<WinspotStatus>>;
   winspotGet: <T>(path: string) => Promise<WinspotResult<T>>;
   winspotGenerate: (req: WinspotGenerateRequest) => Promise<WinspotResult<WinspotGenerateResult>>;
@@ -121,10 +130,14 @@ export interface ApiBridge {
   aiChat: (requestId: string, message: string, conversationId: string | null) => Promise<void>;
   aiCancel: (requestId: string) => Promise<void>;
   onAiEvent: (callback: (requestId: string, event: WinspotAiEvent) => void) => () => void;
-  /** 메인 창 인쇄 목록에 조합 추가 */
-  addToPrintList: (groups: number[][]) => Promise<void>;
-  /** 메인 창: 분석 창에서 보낸 조합 수신 */
-  onPrintListAdd: (callback: (groups: number[][]) => void) => () => void;
+  /** 인쇄 목록에 조합을 담고 마킹 인쇄 창을 연다. 이미 목록에 있어 뺀 것을 제외하고 실제로 추가한 개수를 돌려준다 */
+  addToPrintList: (groups: number[][]) => Promise<number>;
+  /** 인쇄 창: 창이 열리기 전에 담아 둔 조합을 가져온다. 부르고 나면 이후 조합은 onPrintListAdd 로 온다 */
+  takePrintList: () => Promise<PrintListRequest[]>;
+  /** 인쇄 창: 분석 창에서 보낸 조합 수신 */
+  onPrintListAdd: (callback: (request: PrintListRequest) => void) => () => void;
+  /** 인쇄 창: 요청마다 실제로 추가한 개수를 알린다 */
+  reportPrintListAdded: (id: number, added: number) => void;
   copyText: (text: string) => Promise<void>;
 }
 
@@ -146,7 +159,8 @@ export interface WinspotStatus {
 
 export type WinspotResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; needLogin?: boolean };
+  /** unavailable: 비밀번호 문제가 아니라 서버를 쓸 수 없는 상태 */
+  | { ok: false; error: string; needLogin?: boolean; unavailable?: boolean };
 
 export interface WinspotDraw {
   no: number;
@@ -260,6 +274,8 @@ export type WinspotAiEvent =
 export type PositionRule = '선택' | '홀' | '짝' | '저' | '고' | '홀저' | '홀고' | '짝저' | '짝고';
 
 export interface WinspotGenerateRequest {
+  /** 생략하면 다음 회차 */
+  inning?: number;
   pool: number[];
   count: number;
   fixed?: number[];
@@ -379,6 +395,8 @@ export interface WinspotDeepContent {
   notes: { category: string; note: string }[];
   totalCombinations: number | null;
   passedCount: number | null;
+  /** 추첨이 끝난 뒤에 만든 복습 분석 */
+  practice?: boolean;
 }
 
 export interface WinspotDeepAnalysis {
@@ -393,10 +411,34 @@ export interface WinspotDeepAnalysis {
   createdAt: string;
 }
 
+interface WinspotDeepScore {
+  size: number;
+  hits: number[];
+  expected: number;
+}
+
+/** 심층 분석과 실제 추첨 결과 비교 */
+export interface WinspotDeepResult {
+  draw: { numbers: number[]; bonus: number | null; date: string | null };
+  agree: WinspotDeepScore;
+  conflict: WinspotDeepScore;
+  winners: { num: number; place: 'agree' | 'conflict' | 'none'; signals: string[] }[];
+  signals: { id: string; size: number; hits: number; expected: number }[];
+  conditions: { kind: string; label: string; min: number; max: number; value: number; passed: boolean }[];
+  positions: { position: number; rule: string; num: number; passed: boolean }[];
+}
+
 export interface WinspotDeepResponse {
   inning: number;
-  job: { running: boolean; elapsedSec: number; error: string | null };
+  /** 다음 추첨 회차 / 분석할 수 있는 가장 이른 회차 */
+  nextNo: number;
+  minInning: number;
+  /** otherInning: 다른 회차를 분석하는 중이면 그 회차 */
+  job: { running: boolean; elapsedSec: number; error: string | null; otherInning: number | null };
   analysis: WinspotDeepAnalysis | null;
+  /** 추첨이 끝난 회차를 분석했을 때만 온다 */
+  result: WinspotDeepResult | null;
+  history: { inning: number; practice: boolean; size: number; hits: number; expected: number }[];
   aiReady: boolean;
   categories: WinspotCategory[];
   groups: { id: string; label: string }[];
