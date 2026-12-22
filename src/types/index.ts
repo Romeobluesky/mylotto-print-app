@@ -345,6 +345,25 @@ export interface WinspotReview {
   rounds: WinspotReviewRound[];
 }
 
+/** 지난 회차의 주력 지표 결과 (AI 미사용, 그 회차 직전까지의 데이터로 계산) */
+export interface WinspotPastRound {
+  inning: number;
+  numbers: number[];
+  date: string | null;
+  /** 계산할 데이터가 부족한 초기 회차는 null */
+  indicators: {
+    signals: { id: string; label: string; numbers: number[]; hits: number[]; expected: number }[];
+    oddeven: { position: number; oddEven: '홀' | '짝'; lowHigh: '저' | '고'; oddEvenHit: boolean; lowHighHit: boolean }[];
+  } | null;
+}
+
+export interface WinspotPastRounds {
+  latestNo: number;
+  rounds: WinspotPastRound[];
+  /** 더 보기에 쓸 before 값. 더 없으면 null */
+  nextBefore: number | null;
+}
+
 /* ── WinSpot AI 회차 브리핑 ── */
 
 export interface WinspotBriefingContent {

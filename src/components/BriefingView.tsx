@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
+  BarChart3,
   Bot,
   CheckCircle2,
   History,
@@ -9,9 +10,12 @@ import {
   Loader2,
   LogOut,
   Newspaper,
+  Pin,
   Printer,
   RefreshCw,
   Sparkles,
+  TrendingUp,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   WinspotReview,
@@ -77,6 +81,62 @@ const REGENERATE_CONFIRM: ConfirmContent = {
   description: '지금 브리핑을 새로 쓴 내용으로 바꿉니다. AI 사용료가 조금 듭니다.',
   confirmLabel: '다시 만들기',
 };
+
+/** claude-opus-5-6 → Claude Opus 5.6 (저장된 브리핑을 실제로 쓴 모델) */
+function modelName(id: string | null): string {
+  const m = id?.match(/^claude-([a-z]+)-(\d+)-(\d{1,2})(?!\d)/);
+  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : (id ?? '모델 정보 없음');
+}
+
+/** 브리핑 안의 지표 카드: 제목 → 근거 번호 → 설명 */
+function InsightCard({
+  icon: Icon,
+  title,
+  comment,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  comment: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <article className="row-span-3 grid grid-rows-subgrid gap-y-0 rounded-xl border bg-background/50 p-4">
+      <h3 className="flex items-center gap-2.5 text-[15px] font-semibold">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/20 text-[#bdbbff]">
+          <Icon className="h-4 w-4" aria-hidden />
+        </span>
+        {title}
+      </h3>
+      <div className="space-y-2.5 py-4">{children}</div>
+      <p className="select-text border-t pt-3.5 text-sm leading-relaxed text-foreground/85">{comment}</p>
+    </article>
+  );
+}
+
+function EvidenceRow({
+  label,
+  note,
+  labelClass,
+  children,
+}: {
+  label: string;
+  note?: string;
+  labelClass?: string;
+  children: React.ReactNode[];
+}) {
+  return (
+    <div className="grid grid-cols-[62px_1fr] gap-2">
+      <span className="flex h-7 items-center gap-1.5 text-xs">
+        <b className={cn('font-semibold', labelClass)}>{label}</b>
+        {note && <span className="text-muted-foreground">{note}</span>}
+      </span>
+      <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+        {children.length > 0 ? children : <span className="text-xs text-muted-foreground">강조 번호 없음</span>}
+      </div>
+    </div>
+  );
+}
 
 function AiBriefingCard({ inning, presets }: { inning: number | null; presets: { key: string; name: string }[] }) {
   const [briefing, setBriefing] = useState<WinspotBriefing | null>(null);
@@ -192,56 +252,53 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
       {state === 'ready' && c && (
         <div className="space-y-4">
           <p className="select-text text-xl font-semibold leading-snug [text-wrap:balance]">{c.headline}</p>
-          <div className="grid grid-cols-3 gap-6 border-t pt-4">
-            <div className="space-y-2">
-              <div className="text-[13px] font-medium text-muted-foreground">고정수 분석</div>
-              <p className="select-text text-sm leading-relaxed">{c.hotcool.comment}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {c.hotcool.highlights.map((h, i) => (
-                  <span key={i} className="inline-flex items-center gap-1 text-xs">
-                    <Ball n={h.num} size="sm" />
-                    <span className={h.kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
-                      {h.preset ? `${presetName(h.preset)} ` : ''}
-                      {h.kind.toUpperCase()}
-                      {h.preset_count !== null ? ` ${h.preset_count}` : ''}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="text-[13px] font-medium text-muted-foreground">통계 A / B / C</div>
-              <p className="select-text text-sm leading-relaxed">{c.special.comment}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {c.special.highlights.map((h, i) => (
-                  <span key={i} className="inline-flex items-center gap-1 text-xs">
-                    <Ball n={h.num} size="sm" />
-                    <span className="font-semibold">{h.group}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="text-[13px] font-medium text-muted-foreground">홀짝추세</div>
-              <p className="select-text text-sm leading-relaxed">{c.oddeven.comment}</p>
-              <div className="flex flex-wrap gap-1.5">
+          {/* 카드 3장의 제목 · 근거 번호 · 설명 줄을 subgrid 로 서로 맞춘다 */}
+          <div className="grid grid-cols-3 grid-rows-[auto_auto_1fr] gap-x-4">
+            <InsightCard icon={Pin} title="고정수 분석" comment={c.hotcool.comment}>
+              {(['hot', 'cool'] as const).map((kind) => (
+                <EvidenceRow key={kind} label={kind.toUpperCase()} labelClass={kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
+                  {c.hotcool.highlights
+                    .filter((h) => h.kind === kind)
+                    .map((h, i) => (
+                      <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-2.5 text-xs">
+                        <Ball n={h.num} size="sm" />
+                        {h.preset ? presetName(h.preset) : h.preset_count !== null ? `${h.preset_count}개 중심` : null}
+                      </span>
+                    ))}
+                </EvidenceRow>
+              ))}
+            </InsightCard>
+            <InsightCard icon={BarChart3} title="통계 A / B / C" comment={c.special.comment}>
+              {(['A', 'B', 'C'] as const).map((g) => (
+                <EvidenceRow key={g} label={g} note={GROUP_NAME[g]}>
+                  {c.special.highlights
+                    .filter((h) => h.group === g)
+                    .map((h) => (
+                      <Ball key={h.num} n={h.num} size="sm" />
+                    ))}
+                </EvidenceRow>
+              ))}
+            </InsightCard>
+            <InsightCard icon={TrendingUp} title="홀짝추세" comment={c.oddeven.comment}>
+              <ol className="grid grid-cols-6 gap-1.5">
                 {c.oddeven.pattern.map((p, i) => (
-                  <Chip key={i} className="gap-1.5 py-1">
-                    {i + 1}자리 <Traits value={p} />
-                  </Chip>
+                  <li key={i} className="flex flex-col items-center gap-2 rounded-lg bg-muted py-2">
+                    <span className="text-xs text-muted-foreground">{i + 1}자리</span>
+                    <Traits value={p} vertical />
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ol>
+            </InsightCard>
           </div>
           {c.watch.length > 0 && (
-            <ul className="select-text space-y-0.5 text-[13px]">
-              {c.watch.map((w, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className="text-primary">•</span>
-                  {w}
-                </li>
-              ))}
-            </ul>
+            <div className="grid grid-cols-[auto_1fr] gap-x-5 px-1 text-sm">
+              <h3 className="font-semibold">짚어 볼 점</h3>
+              <ul className="select-text space-y-1.5 leading-relaxed text-foreground/85">
+                {c.watch.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
           )}
           {briefing && !briefing.verified && (
             <div className="rounded-lg bg-amber-400/10 p-3 text-[13px] text-amber-200">
@@ -255,7 +312,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
           )}
           {briefing && (
             <p className="text-xs text-muted-foreground">
-              {new Date(briefing.createdAt).toLocaleString('ko-KR')} 생성 · {briefing.model}
+              {new Date(briefing.createdAt).toLocaleString('ko-KR')} 생성 · {modelName(briefing.model)}
               {briefing.attempts > 1 ? ` · 숫자 대조 후 ${briefing.attempts}번째에 완성` : ''} · 회차마다 한 번 만들어 저장하므로 다시 열어도 비용이 들지 않습니다.
             </p>
           )}

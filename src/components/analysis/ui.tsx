@@ -110,9 +110,9 @@ export function Chip({ tone = 'neutral', className, ...props }: React.HTMLAttrib
 /* ── 홀짝·저고 표시: 홀·저 = 파랑, 짝·고 = 빨강 ── */
 
 /** '홀', '저', '홀저' 처럼 붙은 글자를 한 글자씩 색 칸으로 보여 준다 */
-export function Traits({ value }: { value: string }) {
+export function Traits({ value, vertical = false }: { value: string; vertical?: boolean }) {
   return (
-    <span className="inline-flex gap-0.5">
+    <span className={cn('inline-flex gap-0.5', vertical && 'flex-col')}>
       {[...value].map((ch, i) => (
         <span
           key={i}
