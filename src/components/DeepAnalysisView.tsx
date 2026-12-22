@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, RefreshCw, Wand2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
 import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -31,6 +31,13 @@ function loadSelection(): string[] {
 
 /* ── 카테고리 선택 ── */
 
+/** 서버가 고른 카테고리와 상관없이 항상 넣는 주력 지표 */
+const MAIN_INDICATORS = [
+  { name: '고정수 분석', desc: 'HOT/COOL 6가지 중심' },
+  { name: '통계 A/B/C', desc: '출현이격의 평균과 표준편차로 나눈 그룹' },
+  { name: '홀짝추세', desc: '자리별 홀짝 · 저고 흐름과 예측' },
+];
+
 function CategoryPicker({
   categories,
   selected,
@@ -45,6 +52,22 @@ function CategoryPicker({
   const toggle = (key: string) => onChange(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
   return (
     <div className="space-y-2">
+      <div className="mb-3 grid grid-cols-[96px_1fr] items-start gap-2 border-b pb-3">
+        <span className="pt-1.5 text-[13px] font-medium">주력 지표</span>
+        <ul className="flex flex-wrap items-center gap-1.5">
+          {MAIN_INDICATORS.map((m) => (
+            <li
+              key={m.name}
+              title={m.desc}
+              className="flex items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 py-1 text-[13px] font-medium"
+            >
+              <Lock className="h-3 w-3 text-muted-foreground" aria-hidden />
+              {m.name}
+            </li>
+          ))}
+          <li className="ml-1 text-[13px] text-muted-foreground">항상 포함</li>
+        </ul>
+      </div>
       {(
         [
           ['number', '번호를 고를 때'],
@@ -634,14 +657,14 @@ export function DeepAnalysisView() {
                 </Chip>
                 {past && <Chip>{a.content.practice ? '복습 분석' : '추첨 전에 한 분석'}</Chip>}
                 <span title={a.categories.map(nameOf).join(', ')}>
-                  카테고리 {a.categories.length}개로 {new Date(a.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}에 분석
+                  주력 지표 + 카테고리 {a.categories.length}개로 {new Date(a.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}에 분석
                 </span>
               </>
             ) : (
               <span>
                 {past
                   ? `${data.inning - 1}회까지의 데이터만 씁니다. 당첨번호는 분석이 끝난 뒤 비교와 함께 보여 줍니다.`
-                  : '고정수 분석, 통계 A/B/C, 홀짝추세는 항상 함께 봅니다.'}
+                  : '주력 지표 3개에 더해서 볼 카테고리를 고릅니다.'}
               </span>
             )}
           </div>
