@@ -29,23 +29,27 @@
 - **2단계 미세 조정**: 게임 전체 평행 이동 + 게임 내 끝 셀 위치 보정
 - **다중 인쇄 누적 오차 차단**: 용지 길이 0.1mm 단위 보정으로 연속 인쇄 시 밀림 방지
 - **실시간 미리보기**: 실제 OMR 카드 이미지 위에 마크 위치를 오버레이로 표시
+- **중복 방지**: 이미 인쇄 목록에 있는 조합은 순서가 달라도 빼고 추가하며, 뺀 개수를 모달로 알림 (한 파일 안의 반복 줄과 수동 입력은 그대로 둠)
 - **WinSpot 분석 창** (WinSpot 계정 로그인 필요): 앱을 켜면 가장 먼저 열립니다. 로그인은 저장되어 다음부터는 바로 분석 화면이 나옵니다
   - **마킹 인쇄**: 고른 조합을 인쇄 목록에 추가하거나 상단 "마킹 인쇄"를 누르면 인쇄 창이 열립니다. 인쇄 창은 닫을 때까지 항상 앞에 있고, 닫아도 목록은 앱을 끌 때까지 남습니다. 분석 창을 닫으면 트레이로 들어가며, 완전히 끝내려면 트레이 아이콘을 오른쪽 클릭해 "종료"를 누릅니다. 서버에 연결할 수 없으면 로그인 화면에서 "로그인 없이 인쇄만 하기"로 열 수 있습니다
   - **주력 지표 브리핑**: AI 회차 브리핑(숫자 자동 대조), 지난 회차 복기 요약, 고정수 분석·통계 A/B/C·홀짝추세·지표가 겹치는 번호 카드
   - **AI 비서**: 대화로 유력수를 받고 번호판에서 조정(풀 → 고정 → 빼기), 통계지표로 채우기,
     홀짝추세 조건으로 조합 생성 → 인쇄 목록에 추가 (5개씩 번호 그룹, `AI` 표시). 대화·번호·조합 복사, 이번 달 AI 비용은 상단 메뉴에 표시
   - **심층 분석**: 볼 카테고리(이월·연번·빈도·끝수 등 12개)를 고르면 AI가 주력 지표와 종합해 일치 번호·엇갈리는 번호·조합 조건을 정리. 지난 회차도 그 직전까지의 데이터로 분석해 실제 추첨 결과와 비교(복습)
-  - **복기**: AI 제안·최종 조합·실제 인쇄 조합의 적중과 등수를 무작위 기대값과 비교
+  - **복기**: AI 제안·최종 조합·실제 인쇄 조합의 적중과 등수, 카테고리별 최근 100회 성적을 무작위 기대값과 비교
   - WinSpot에 로그인되어 있으면 인쇄한 조합이 복기용 인쇄 이력으로 자동 기록됩니다 (서버가 꺼져 있어도 인쇄는 그대로 됨)
 
 ---
 
 ## 설치 (사용자)
 
-[Releases](https://github.com/Romeobluesky/mylotto-print-app/releases) 에서 최신 설치
-파일 (`WinSpot OMR Marker-Setup-x.x.x.exe`) 을 다운로드해 실행하세요.
+설치 파일 (`WinSpot OMR Marker-Setup-x.x.x.exe`) 을 실행하세요. 아직 공개 배포는 하지
+않으므로 [`npm run dist`](#명령어) 로 직접 만들어 씁니다.
 
-- 관리자 권한 불필요 (사용자 폴더에 설치)
+- 새 버전을 설치하기 전에 트레이 아이콘을 오른쪽 클릭해 "종료"로 앱을 완전히 끕니다
+- 설치 파일에 코드 서명이 없어 Windows 가 "알 수 없는 게시자" 경고를 띄울 수 있습니다
+  ("추가 정보 > 실행")
+- 설치 위치를 사용자 폴더로 고르면 관리자 권한이 필요 없습니다
 - 바탕화면·시작 메뉴 바로가기 자동 생성
 - Windows 10/11 x64 지원
 
@@ -165,10 +169,10 @@ npm install
 | `release/WinSpot OMR Marker-Setup-{version}.exe` | NSIS 설치파일 — 사용자 배포용 (≈ 80MB) |
 | `release/WinSpot OMR Marker-Setup-{version}.exe.blockmap` | 차등 업데이트용 블록맵 (electron-builder 가 자동 생성) |
 | `release/latest.yml` | 업데이트 매니페스트 (electron-builder 가 자동 생성) |
-
-> 현재 앱에는 자동 업데이트 기능 (electron-updater) 이 들어 있지 않습니다. 위 두 파일은
-> 빌드 시 함께 생성될 뿐이며, 새 버전은 설치파일을 다시 실행해 업데이트합니다.
 | `release/win-unpacked/` | 압축 해제된 앱 폴더 — 설치 없이 바로 실행 / 디버그용 |
+
+> 현재 앱에는 자동 업데이트 기능 (electron-updater) 이 들어 있지 않습니다. blockmap 과
+> latest.yml 은 빌드 시 함께 생성될 뿐이며, 새 버전은 설치파일을 다시 실행해 업데이트합니다.
 
 `release/win-unpacked/WinSpot OMR Marker.exe` 를 직접 실행하면 설치 없이
 앱을 띄울 수 있어 빠른 동작 검증에 유용합니다.
@@ -202,7 +206,7 @@ node scripts/verify-prd.mjs
 
 ```
 electron/             Main process (Node)
-  main.ts             진입점 (BrowserWindow, IPC)
+  main.ts             진입점 (창 · 트레이, IPC)
   preload.ts          contextBridge 노출 API
   services/
     file-parser.ts    조합 파일 파싱
@@ -213,7 +217,7 @@ electron/             Main process (Node)
 
 src/                  Renderer (React)
   components/
-    MainWindow.tsx       메인 창 (상단 정보 + 조합 리스트 + 버튼 패널)
+    MainWindow.tsx       마킹 인쇄 창 (상단 정보 + 조합 리스트 + 버튼 패널)
     CombinationList.tsx  조합 리스트 + 그룹 번호 배지
     ButtonPanel.tsx      우측 버튼 패널
     SettingsView.tsx     인쇄 설정 + 미리보기
@@ -227,9 +231,10 @@ src/                  Renderer (React)
     ReviewView.tsx       복기 탭
     DeepAnalysisView.tsx 심층 분석 탭
     CategoryReviewCard.tsx 복기 탭의 카테고리별 성적
-    ui/                  shadcn/ui 컴포넌트
+    analysis/ui.tsx      분석 창 공통 부품 (번호 공 · 카드 등)
+    ui/                  shadcn/ui 컴포넌트, 확인 · 알림 모달(confirm-dialog)
   hooks/
-    useCombinations.ts   조합 목록 · 선택 상태
+    useCombinations.ts   조합 목록 · 중복 검사 · 선택 상태
     useSettings.ts       설정 로드
   ipc/
     client.ts         preload API 래퍼
