@@ -4,7 +4,7 @@ import type { WinspotPastRound, WinspotPastRounds, WinspotReview, WinspotReviewC
 import { Button } from '@/components/ui/button';
 import { ipc } from '@/ipc/client';
 import { cn } from '@/lib/utils';
-import { Ball, Chip, Panel, Traits } from './analysis/ui';
+import { Ball, Chip, INDICATOR_CARD, IndicatorTitle, Panel, Traits } from './analysis/ui';
 import { CategoryReviewCard } from './CategoryReviewCard';
 
 /**
@@ -303,15 +303,15 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
 /** 주력 지표가 그 회차 당첨번호를 얼마나 맞혔는지 */
 function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indicators']> }) {
   const groups = [
-    { title: '고정수 분석', rows: data.signals.filter((s) => s.id.startsWith('hotcool.')) },
-    { title: '통계 A / B / C', rows: data.signals.filter((s) => s.id.startsWith('special.')) },
+    { key: 'hotcool' as const, rows: data.signals.filter((s) => s.id.startsWith('hotcool.')) },
+    { key: 'special' as const, rows: data.signals.filter((s) => s.id.startsWith('special.')) },
   ];
   const count = (key: 'oddEvenHit' | 'lowHighHit') => data.oddeven.filter((p) => p[key]).length;
   return (
-    <div className="grid grid-cols-3 gap-6 border-t px-5 py-4">
+    <div className="grid grid-cols-3 gap-3 px-5 pb-5">
       {groups.map((g) => (
-        <div key={g.title}>
-          <h3 className="mb-2 text-[13px] font-medium text-muted-foreground">{g.title}</h3>
+        <section key={g.key} className={cn('space-y-3.5', INDICATOR_CARD)}>
+          <IndicatorTitle indicator={g.key} />
           {g.rows.length === 0 && <p className="text-[13px] text-muted-foreground">이 회차는 저장된 데이터가 없습니다.</p>}
           <ul className="space-y-1.5">
             {g.rows.map((s) => (
@@ -320,7 +320,7 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
                 className="grid min-h-6 grid-cols-[40px_1fr_auto] items-center gap-2 text-[13px]"
                 title={`${s.label} ${s.numbers.length}개: ${s.numbers.join(', ')}`}
               >
-                <b className="font-semibold">{s.label}</b>
+                <b className={cn('font-semibold', s.label === 'HOT' && 'text-rose-300', s.label === 'COOL' && 'text-sky-300')}>{s.label}</b>
                 <span className="flex flex-wrap gap-1">
                   {s.hits.map((n) => (
                     <Ball key={n} n={n} size="sm" />
@@ -332,16 +332,18 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       ))}
-      <div>
-        <h3 className="mb-2 flex items-baseline justify-between text-[13px] font-medium text-muted-foreground">
-          홀짝추세
-          <span className="tabular-nums">
-            홀짝 <b className="font-semibold text-foreground">{count('oddEvenHit')}</b>/6 · 저고{' '}
-            <b className="font-semibold text-foreground">{count('lowHighHit')}</b>/6
-          </span>
-        </h3>
+      <section className={cn('space-y-3.5', INDICATOR_CARD)}>
+        <IndicatorTitle
+          indicator="oddeven"
+          right={
+            <span className="whitespace-nowrap tabular-nums">
+              홀짝 <b className="font-semibold text-foreground">{count('oddEvenHit')}</b>/6 · 저고{' '}
+              <b className="font-semibold text-foreground">{count('lowHighHit')}</b>/6
+            </span>
+          }
+        />
         <ol className="grid grid-cols-6 gap-1">
           {data.oddeven.map((p) => (
             <li key={p.position} className="flex flex-col items-center gap-1">
@@ -359,7 +361,7 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
             </li>
           ))}
         </ol>
-      </div>
+      </section>
     </div>
   );
 }

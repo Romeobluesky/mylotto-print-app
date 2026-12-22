@@ -1,3 +1,4 @@
+import { BarChart3, Pin, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -85,6 +86,30 @@ export function Panel({
       )}
       {children}
     </section>
+  );
+}
+
+/* ── 주력 지표 카드 (브리핑 · 복기에서 같은 모양) ── */
+
+const INDICATORS = {
+  hotcool: { title: '고정수 분석', icon: Pin },
+  special: { title: '통계 A / B / C', icon: BarChart3 },
+  oddeven: { title: '홀짝추세', icon: TrendingUp },
+};
+export type IndicatorKey = keyof typeof INDICATORS;
+
+export const INDICATOR_CARD = 'rounded-xl border bg-background/50 p-4';
+
+export function IndicatorTitle({ indicator, right }: { indicator: IndicatorKey; right?: React.ReactNode }) {
+  const { title, icon: Icon } = INDICATORS[indicator];
+  return (
+    <h3 className="flex items-center gap-2.5 text-[15px] font-semibold">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-[#bdbbff]">
+        <Icon className="h-4 w-4" aria-hidden />
+      </span>
+      <span className="whitespace-nowrap">{title}</span>
+      {right && <span className="ml-auto text-[13px] font-normal text-muted-foreground">{right}</span>}
+    </h3>
   );
 }
 

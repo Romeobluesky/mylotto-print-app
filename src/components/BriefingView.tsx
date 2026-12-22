@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
-  BarChart3,
   Bot,
   CheckCircle2,
   History,
@@ -10,12 +9,9 @@ import {
   Loader2,
   LogOut,
   Newspaper,
-  Pin,
   Printer,
   RefreshCw,
   Sparkles,
-  TrendingUp,
-  type LucideIcon,
 } from 'lucide-react';
 import type {
   WinspotReview,
@@ -32,7 +28,19 @@ import logoUrl from '@/assets/winspot-ci.png';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
 import { ipc } from '@/ipc/client';
-import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits, ballClass, ballFadedClass } from './analysis/ui';
+import {
+  Ball,
+  BallRow,
+  Chip,
+  ChoiceButton,
+  INDICATOR_CARD,
+  IndicatorTitle,
+  Panel,
+  Traits,
+  ballClass,
+  ballFadedClass,
+  type IndicatorKey,
+} from './analysis/ui';
 import { AiAssistant } from './AiAssistant';
 import { LoginForm } from './LoginForm';
 import { DeepAnalysisView } from './DeepAnalysisView';
@@ -90,24 +98,17 @@ function modelName(id: string | null): string {
 
 /** 브리핑 안의 지표 카드: 제목 → 근거 번호 → 설명 */
 function InsightCard({
-  icon: Icon,
-  title,
+  indicator,
   comment,
   children,
 }: {
-  icon: LucideIcon;
-  title: string;
+  indicator: IndicatorKey;
   comment: string;
   children: React.ReactNode;
 }) {
   return (
-    <article className="row-span-3 grid grid-rows-subgrid gap-y-0 rounded-xl border bg-background/50 p-4">
-      <h3 className="flex items-center gap-2.5 text-[15px] font-semibold">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/20 text-[#bdbbff]">
-          <Icon className="h-4 w-4" aria-hidden />
-        </span>
-        {title}
-      </h3>
+    <article className={cn('row-span-3 grid grid-rows-subgrid gap-y-0', INDICATOR_CARD)}>
+      <IndicatorTitle indicator={indicator} />
       <div className="space-y-2.5 py-4">{children}</div>
       <p className="select-text border-t pt-3.5 text-sm leading-relaxed text-foreground/85">{comment}</p>
     </article>
@@ -254,7 +255,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
           <p className="select-text text-xl font-semibold leading-snug [text-wrap:balance]">{c.headline}</p>
           {/* 카드 3장의 제목 · 근거 번호 · 설명 줄을 subgrid 로 서로 맞춘다 */}
           <div className="grid grid-cols-3 grid-rows-[auto_auto_1fr] gap-x-4">
-            <InsightCard icon={Pin} title="고정수 분석" comment={c.hotcool.comment}>
+            <InsightCard indicator="hotcool" comment={c.hotcool.comment}>
               {(['hot', 'cool'] as const).map((kind) => (
                 <EvidenceRow key={kind} label={kind.toUpperCase()} labelClass={kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
                   {c.hotcool.highlights
@@ -268,7 +269,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
                 </EvidenceRow>
               ))}
             </InsightCard>
-            <InsightCard icon={BarChart3} title="통계 A / B / C" comment={c.special.comment}>
+            <InsightCard indicator="special" comment={c.special.comment}>
               {(['A', 'B', 'C'] as const).map((g) => (
                 <EvidenceRow key={g} label={g} note={GROUP_NAME[g]}>
                   {c.special.highlights
@@ -279,7 +280,7 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
                 </EvidenceRow>
               ))}
             </InsightCard>
-            <InsightCard icon={TrendingUp} title="홀짝추세" comment={c.oddeven.comment}>
+            <InsightCard indicator="oddeven" comment={c.oddeven.comment}>
               <ol className="grid grid-cols-6 gap-1.5">
                 {c.oddeven.pattern.map((p, i) => (
                   <li key={i} className="flex flex-col items-center gap-2 rounded-lg bg-muted py-2">
