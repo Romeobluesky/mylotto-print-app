@@ -122,7 +122,7 @@ export interface ApiBridge {
   /** 회차 AI 브리핑 생성 (저장된 것이 있으면 그대로, force 면 다시) */
   winspotGenerateBriefing: (inning: number | null, force: boolean) => Promise<WinspotResult<WinspotBriefingResponse>>;
   /** 실제 인쇄한 조합을 복기용으로 기록 (로그인 상태일 때만) */
-  winspotStartDeep: (inning: number | null, categories: string[]) => Promise<WinspotResult<WinspotDeepResponse>>;
+  winspotStartDeep: (inning: number | null, categories: string[], size?: number) => Promise<WinspotResult<WinspotDeepResponse>>;
   winspotRecordPrints: (combos: number[][]) => Promise<WinspotResult<{ inning: number; count: number }>>;
   /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
   winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
@@ -395,6 +395,8 @@ export interface WinspotDeepContent {
   notes: { category: string; note: string }[];
   totalCombinations: number | null;
   passedCount: number | null;
+  /** 고른 일치 번호 개수. 근거가 모자라면 agree 가 더 적을 수 있다 (예전 분석에는 없음) */
+  size?: number;
   /** 추첨이 끝난 뒤에 만든 복습 분석 */
   practice?: boolean;
 }
@@ -441,6 +443,8 @@ export interface WinspotDeepResponse {
   history: { inning: number; practice: boolean; size: number; hits: number; expected: number }[];
   aiReady: boolean;
   categories: WinspotCategory[];
+  /** 고를 수 있는 일치 번호 개수 (예전 서버는 보내지 않는다) */
+  sizes?: number[];
   groups: { id: string; label: string }[];
 }
 

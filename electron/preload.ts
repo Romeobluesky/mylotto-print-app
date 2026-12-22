@@ -64,8 +64,8 @@ const api: ApiBridge = {
     ipcRenderer.invoke('winspot:generate', req) as Promise<WinspotResult<WinspotGenerateResult>>,
   winspotGenerateBriefing: (inning: number | null, force: boolean) =>
     ipcRenderer.invoke('winspot:briefing-generate', inning, force) as Promise<WinspotResult<WinspotBriefingResponse>>,
-  winspotStartDeep: (inning: number | null, categories: string[]) =>
-    ipcRenderer.invoke('winspot:deep-start', inning, categories) as Promise<WinspotResult<WinspotDeepResponse>>,
+  winspotStartDeep: (inning: number | null, categories: string[], size?: number) =>
+    ipcRenderer.invoke('winspot:deep-start', inning, categories, size) as Promise<WinspotResult<WinspotDeepResponse>>,
   winspotRecordPrints: (combos: number[][]) =>
     ipcRenderer.invoke('winspot:record-prints', combos) as Promise<WinspotResult<{ inning: number; count: number }>>,
   winspotRecordPicks: (req: WinspotPickRequest) =>

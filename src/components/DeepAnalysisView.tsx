@@ -18,6 +18,8 @@ import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits } from './analysis/ui'
 
 const STORAGE_KEY = 'winspot.deep.categories';
 const DEFAULT_KEYS = ['carryover', 'consecutive', 'extinction', 'position', 'frequency', 'unseen', 'enddigit'];
+const SIZE_KEY = 'winspot.deep.size';
+const DEFAULT_SIZE = 15;
 const POLL_MS = 4000;
 
 function loadSelection(): string[] {
@@ -93,6 +95,23 @@ function CategoryPicker({
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** 일치 번호를 몇 개까지 볼지 */
+function SizePicker({ sizes, size, onChange, disabled }: { sizes: number[]; size: number; onChange: (n: number) => void; disabled: boolean }) {
+  return (
+    <div className="mt-3 grid grid-cols-[96px_1fr] items-start gap-2 border-t pt-3">
+      <span className="pt-1.5 text-[13px] text-muted-foreground">일치 번호</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {sizes.map((n) => (
+          <ChoiceButton key={n} selected={n === size} disabled={disabled} onClick={() => onChange(n)}>
+            {n}개
+          </ChoiceButton>
+        ))}
+        <span className="ml-1 text-[13px] text-muted-foreground">많을수록 뒤쪽 번호는 근거가 약해집니다</span>
+      </div>
     </div>
   );
 }
@@ -451,7 +470,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
       {result && <ResultCompare r={result} labelOf={labelOf} />}
 
       <div className="grid grid-cols-2 items-start gap-4">
-        <Panel title={`일치하는 번호 ${c.agree.length}개`} subtitle="근거가 강한 순">
+        <Panel title={`일치하는 번호 ${c.agree.length}개`} subtitle={c.size && c.agree.length < c.size ? `근거가 강한 순 · 조건에 맞는 번호가 ${c.size}개보다 적습니다` : '근거가 강한 순'}>
           <div className="-mx-2 -mb-2">
             {c.agree.map((x) => (
               <button
@@ -555,6 +574,7 @@ export function DeepAnalysisView() {
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
   const [selected, setSelected] = useState<string[]>(loadSelection);
+  const [size, setSize] = useState(() => Number(localStorage.getItem(SIZE_KEY)) || DEFAULT_SIZE);
   const [open, setOpen] = useState(false);
 
   /** 보고 있는 회차. null = 다음 회차 */
@@ -600,13 +620,20 @@ export function DeepAnalysisView() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
   };
 
+  const changeSize = (n: number) => {
+    setSize(n);
+    localStorage.setItem(SIZE_KEY, String(n));
+  };
+  const sizes = data?.sizes ?? [];
+  const pickedSize = sizes.includes(size) ? size : sizes[0];
+
   const known = useMemo(() => new Set(data?.categories.map((c) => c.key) ?? []), [data]);
   const picked = selected.filter((k) => known.has(k));
 
   const start = async () => {
     setStarting(true);
     setError('');
-    const r = await ipc.winspotStartDeep(inning, picked);
+    const r = await ipc.winspotStartDeep(inning, picked, pickedSize);
     setStarting(false);
     if (inning !== current.current) return;
     if (r.ok) {
@@ -680,6 +707,7 @@ export function DeepAnalysisView() {
       {(pickerOpen || running) && (
         <Panel>
           <CategoryPicker categories={data.categories} selected={picked} onChange={change} disabled={locked} />
+          {pickedSize !== undefined && <SizePicker sizes={sizes} size={pickedSize} onChange={changeSize} disabled={locked} />}
           <div className="mt-4 flex items-center gap-3 border-t pt-4">
             <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
               {running && <Loader2 className="h-4 w-4 animate-spin" />}

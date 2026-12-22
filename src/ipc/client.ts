@@ -52,8 +52,8 @@ export const ipc = {
     bridge().winspotGenerate(req),
   winspotGenerateBriefing: (inning: number | null, force: boolean): Promise<WinspotResult<WinspotBriefingResponse>> =>
     bridge().winspotGenerateBriefing(inning, force),
-  winspotStartDeep: (inning: number | null, categories: string[]): Promise<WinspotResult<WinspotDeepResponse>> =>
-    bridge().winspotStartDeep(inning, categories),
+  winspotStartDeep: (inning: number | null, categories: string[], size?: number): Promise<WinspotResult<WinspotDeepResponse>> =>
+    bridge().winspotStartDeep(inning, categories, size),
   winspotRecordPrints: (combos: number[][]): Promise<WinspotResult<{ inning: number; count: number }>> =>
     bridge().winspotRecordPrints(combos),
   winspotRecordPicks: (req: WinspotPickRequest): Promise<WinspotResult<{ id: number; inning: number }>> =>
