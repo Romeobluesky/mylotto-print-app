@@ -113,7 +113,7 @@ function PrizePills({ prizes }: { prizes: Record<string, number> }) {
 
 function TrendChart({ rounds }: { rounds: WinspotReviewRound[] }) {
   const pts = rounds
-    .filter((r) => r.drawn && r.ai && r.ai.hitCount !== null)
+    .filter((r) => r.drawn && r.ai && !r.ai.practice && r.ai.hitCount !== null)
     .map((r) => ({ inning: r.inning, hits: r.ai!.hitCount!, expected: r.ai!.expected }))
     .reverse();
   if (pts.length < 2) {
@@ -238,7 +238,11 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
                   적중 <b className="text-base tabular-nums">{r.ai.hitCount}</b>
                   <span className="text-muted-foreground"> / 기대 {r.ai.expected}</span>
                 </span>
-                <DiffBadge hits={r.ai.hitCount} expected={r.ai.expected} />
+                {r.ai.practice ? (
+                  <Chip title="추첨이 끝난 뒤에 받은 제안이라 평균과 흐름에 넣지 않습니다">연습 · 평균 제외</Chip>
+                ) : (
+                  <DiffBadge hits={r.ai.hitCount} expected={r.ai.expected} />
+                )}
               </>
             ) : (
               <span className="text-xs text-muted-foreground">무작위 기대 {r.ai.expected}개</span>
@@ -474,7 +478,7 @@ export function ReviewView() {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div className="flex items-center gap-2">
-        <span className="text-[13px] text-muted-foreground">내 기록이 있는 지난 회차 {summary.drawnInnings}개</span>
+        <span className="text-[13px] text-muted-foreground">성적에 넣은 지난 회차 {summary.drawnInnings}개</span>
         <Button size="sm" variant="ghost" className="ml-auto h-8 gap-1.5 text-[13px]" onClick={() => void load()} disabled={loading || loadingMore}>
           <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
           새로고침

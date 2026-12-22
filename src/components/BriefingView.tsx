@@ -365,7 +365,7 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
   const win = new Set(drawn?.numbers ?? []);
   const lines: { label: string; value: string }[] = [];
   if (round?.ai && round.ai.hitCount !== null) {
-    lines.push({ label: 'AI 유력수', value: `${round.ai.numbers.length}개 중 ${round.ai.hitCount}개 적중 (무작위 기대 ${round.ai.expected})` });
+    lines.push({ label: round.ai.practice ? 'AI 유력수 (추첨 뒤 연습)' : 'AI 유력수', value: `${round.ai.numbers.length}개 중 ${round.ai.hitCount}개 적중 (무작위 기대 ${round.ai.expected})` });
   }
   if (highlighted.length > 0 && drawn) {
     const hit = highlighted.filter((n) => win.has(n));

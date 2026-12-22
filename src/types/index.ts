@@ -315,6 +315,8 @@ export interface WinspotReviewRound {
     label: string | null;
     createdAt: string;
     proposalCount: number;
+    /** 추첨 뒤에 받은 연습용 제안. 평균에 넣지 않는다 */
+    practice?: boolean;
     numbers: number[];
     hits: number[] | null;
     hitCount: number | null;
