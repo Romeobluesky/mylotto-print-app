@@ -188,6 +188,11 @@ function IndicatorPicker({
   );
 }
 
+/** 지난 회차 때 만든 번호·조합 안내 */
+function StaleNote({ children }: { children: React.ReactNode }) {
+  return <p className="mb-1.5 rounded-md bg-amber-400/10 px-2.5 py-1.5 text-xs text-amber-200">{children}</p>;
+}
+
 export function AiAssistant({
   inning,
   oddeven,
@@ -205,6 +210,9 @@ export function AiAssistant({
   const [activeRequest, setActiveRequest] = useState<string | null>(null);
 
   const [cells, setCells] = useState<Record<number, CellState>>({});
+  /** 회차가 바뀌기 전에 만든 번호판·조합이면 그때의 회차 */
+  const [boardFrom, setBoardFrom] = useState<number | null>(null);
+  const [resultFrom, setResultFrom] = useState<number | null>(null);
   const [pickNote, setPickNote] = useState('');
   const [proposal, setProposal] = useState<WinspotProposedNumbers | null>(null);
   const [count, setCount] = useState('10');
@@ -249,10 +257,27 @@ export function AiAssistant({
 
   const showResult = useCallback((r: WinspotGenerateResult) => {
     setResult(r);
+    setResultFrom(null);
     setChecked(new Set(r.combinations.map((_, i) => i)));
     setAddedMsg('');
     setSaveError('');
   }, []);
+
+  // 회차가 바뀌어도 만들던 번호와 조합은 지우지 않고, 지난 회차 것이라고 표시한다
+  const prevInning = useRef(inning);
+  const hasBoard = pool.length > 0;
+  const hasResult = result !== null;
+  useEffect(() => {
+    const prev = prevInning.current;
+    if (inning === null || inning === prev) return;
+    prevInning.current = inning;
+    if (prev === null) return;
+    if (hasBoard) setBoardFrom((f) => f ?? prev);
+    if (hasResult) setResultFrom((f) => f ?? prev);
+  }, [inning, hasBoard, hasResult]);
+  useEffect(() => {
+    if (!hasBoard) setBoardFrom(null);
+  }, [hasBoard]);
 
   /* AI 이벤트 수신 */
   useEffect(() => {
@@ -278,6 +303,7 @@ export function AiAssistant({
       if (ev.type === 'start') setConversationId(ev.conversationId);
       if (ev.type === 'numbers') {
         setProposal(ev.payload);
+        setBoardFrom(null);
         setPickNote(`AI 제안 → ${ev.payload.numbers.length}개`);
         setCells(Object.fromEntries(ev.payload.numbers.map((n) => [n, 'pool' as CellState])));
       }
@@ -355,7 +381,8 @@ export function AiAssistant({
     setSaveError('');
     const added = await ipc.addToPrintList(groups);
     // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
-    const rec = await ipc.winspotRecordPicks({ inning, label: pickNote || null, pool, combos: groups });
+    // 회차는 서버가 정한다(다음 추첨 회차). 화면의 회차는 잠시 늦을 수 있다
+    const rec = await ipc.winspotRecordPicks({ inning: null, label: pickNote || null, pool, combos: groups });
     setAddedMsg(
       printListMessage(groups.length, added) +
         (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
@@ -574,12 +601,14 @@ export function AiAssistant({
           hotcool={hotcool}
           special={special}
           onPick={(picked, label) => {
+            setBoardFrom(null);
             setProposal({ numbers: picked.numbers, reasons: picked.reasons, replaced: [] });
             setCells(Object.fromEntries(picked.numbers.map((n) => [n, 'pool' as CellState])));
             setPickNote(`${label} → ${picked.numbers.length}개`);
           }}
         />
         {pickNote && <p className="mb-1.5 text-xs text-foreground">{pickNote}</p>}
+        {boardFrom !== null && <StaleNote>{boardFrom}회 때 고른 번호입니다. {inning}회 데이터로 다시 골라 주세요.</StaleNote>}
         <div className="grid grid-cols-9 gap-1.5">
           {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
             const st = cells[n] ?? 'none';
@@ -679,6 +708,11 @@ export function AiAssistant({
                 )}
               </span>
             </div>
+            {resultFrom !== null && (
+              <StaleNote>
+                {resultFrom}회 때 만든 조합입니다. 지금 추가하면 {inning}회 조합으로 기록됩니다.
+              </StaleNote>
+            )}
             {result.combinations.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">
                 조건을 통과한 조합이 없습니다. 홀짝추세를 완화하거나 풀을 늘려 보세요.

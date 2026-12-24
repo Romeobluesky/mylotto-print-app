@@ -372,7 +372,7 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
     const hit = highlighted.filter((n) => win.has(n));
     lines.push({ label: 'AI 브리핑 강조 번호', value: `${highlighted.length}개 중 ${hit.length}개 적중${hit.length ? ` (${hit.join(', ')})` : ''}` });
   }
-  const printed = round?.prints.flatMap((p) => p.combos) ?? [];
+  const printed = round?.prints.filter((p) => !p.practice).flatMap((p) => p.combos) ?? [];
   if (printed.length > 0) {
     const best = Math.max(...printed.map((c) => c.match ?? 0));
     const prizes = printed.filter((c) => c.rank).length;
@@ -717,6 +717,8 @@ function ScrollPane({ hidden, children }: { hidden?: boolean; children: React.Re
 
 /** 이보다 오래된 데이터는 창을 다시 열 때 새로 불러온다 */
 const STALE_MS = 60 * 60 * 1000;
+/** 창을 켜 둔 동안 회차가 바뀌었는지 확인하는 간격 */
+const ROUND_CHECK_MS = 5 * 60 * 1000;
 
 export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
@@ -725,6 +727,11 @@ export function BriefingView() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('briefing');
 
   const loadedAt = useRef(0);
+  /** 화면에 보이는 회차. 회차 확인에서 비교한다 */
+  const shownNo = useRef<number | null>(null);
+  const checking = useRef(false);
+  /** 켜 둔 동안 바뀐 회차 안내 */
+  const [changedTo, setChangedTo] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     loadedAt.current = Date.now();
@@ -745,6 +752,7 @@ export function BriefingView() {
         return;
       }
     }
+    if (draws.ok) shownNo.current = draws.data.nextNo;
     setData({
       draws: toSection(draws),
       hotcool: toSection(hotcool),
@@ -761,18 +769,45 @@ export function BriefingView() {
     if (status?.loggedIn) void load();
   }, [status?.loggedIn, load]);
 
-  // 트레이에 오래 있다가 다시 열면 그사이 회차가 바뀌었을 수 있으므로 새로 불러온다
+  // 켜 두거나 트레이에 둔 사이 회차가 바뀌면(일요일 새벽) 새로 불러온다.
+  // 지난 회차 화면에서 만든 조합이 엉뚱한 회차로 기록되지 않게 한다
   useEffect(() => {
     if (!status?.loggedIn) return;
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_MS) void load();
+    const check = async () => {
+      if (document.visibilityState !== 'visible' || checking.current) return;
+      checking.current = true;
+      try {
+        const r = await ipc.winspotGet<WinspotLatestDraws>('/api/app/draws/latest?count=1');
+        if (!r.ok) return; // 연결이 끊겼으면 다음 확인 때 다시 본다
+        const before = shownNo.current;
+        if (before === r.data.nextNo) return;
+        await load();
+        if (before !== null) setChangedTo(r.data.nextNo);
+      } finally {
+        checking.current = false;
+      }
     };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - loadedAt.current > STALE_MS) {
+        const before = shownNo.current;
+        void load().then(() => {
+          if (before !== null && shownNo.current !== before) setChangedTo(shownNo.current);
+        });
+      } else void check();
+    };
+    const timer = setInterval(() => void check(), ROUND_CHECK_MS);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [status?.loggedIn, load]);
 
   const handleLogout = async () => {
     setData(null);
+    shownNo.current = null;
+    setChangedTo(null);
     setStatus(await ipc.winspotLogout());
   };
 
@@ -833,6 +868,15 @@ export function BriefingView() {
           </Button>
         </div>
       </header>
+
+      {changedTo !== null && (
+        <div role="status" className="flex shrink-0 items-center gap-3 border-b bg-primary/15 px-5 py-2 text-[13px]">
+          {changedTo - 1}회 당첨번호가 등록되어 {changedTo}회 데이터로 바꿨습니다.
+          <button type="button" className="ml-auto text-xs text-muted-foreground underline" onClick={() => setChangedTo(null)}>
+            닫기
+          </button>
+        </div>
+      )}
 
       {/* AI 탭은 탭을 바꿔도 대화가 유지되도록 숨기기만 한다 */}
       <div className={cn('min-h-0 flex-1', tab !== 'ai' && 'hidden')}>

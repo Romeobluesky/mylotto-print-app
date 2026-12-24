@@ -219,10 +219,20 @@ function comboSummary(combos: WinspotReviewCombo[]): string {
   return `최고 ${Math.max(...matches)}개 적중${won ? ` · 당첨 ${won}건` : ''}`;
 }
 
+/** 추첨이 끝난 뒤에 남긴 기록 표시 */
+function PracticeChip() {
+  return <Chip title="추첨이 끝난 뒤에 남긴 기록이라 평균과 당첨 수에 넣지 않습니다">연습 · 평균 제외</Chip>;
+}
+
 /** 저장된 기록: AI 유력수 · 최종 조합 · 실제 인쇄 */
 function RecordSections({ r }: { r: WinspotReviewRound }) {
   const picked = r.picks.flatMap((p) => p.combos);
   const printed = r.prints.flatMap((p) => p.combos);
+  // 한 줄 요약에는 추첨 전 기록만 쓰고, 연습용만 있으면 그렇다고 알린다
+  const summaryOf = (rows: { practice?: boolean; combos: WinspotReviewCombo[] }[]) => {
+    const real = rows.filter((p) => !p.practice);
+    return real.length > 0 ? comboSummary(real.flatMap((p) => p.combos)) : '연습 · 평균 제외';
+  };
   // 번호 분석에서는 보너스 번호를 쓰지 않는다 (2등을 가리는 조합 비교에만 쓴다)
   const main = r.drawn && { ...r.drawn, bonus: null };
   return (
@@ -269,12 +279,13 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
         <Section
           icon={<Target className="h-3.5 w-3.5 text-muted-foreground" />}
           title={`최종 조합 ${picked.length}개`}
-          summary={comboSummary(picked)}
+          summary={summaryOf(r.picks)}
         >
           {r.picks.map((p) => (
             <div key={p.id} className="space-y-2">
               <div className="flex items-baseline gap-3 text-xs text-muted-foreground">
                 {p.label && <span className="min-w-0 truncate">출처 · {p.label}</span>}
+                {p.practice && <PracticeChip />}
                 {p.poolHitCount !== null && (
                   <span className="ml-auto shrink-0">
                     번호 풀 {p.pool.length}개 중 {p.poolHitCount}개 적중 (기대 {Math.round(((p.pool.length * 6) / 45) * 100) / 100})
@@ -291,9 +302,14 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
         <Section
           icon={<Printer className="h-3.5 w-3.5 text-muted-foreground" />}
           title={`실제 인쇄 ${printed.length}개`}
-          summary={comboSummary(printed)}
+          summary={summaryOf(r.prints)}
         >
-          <ComboRows combos={printed} drawn={r.drawn} />
+          {r.prints.map((p) => (
+            <div key={p.id} className="space-y-2">
+              {p.practice && <PracticeChip />}
+              <ComboRows combos={p.combos} drawn={r.drawn} />
+            </div>
+          ))}
         </Section>
       )}
     </>

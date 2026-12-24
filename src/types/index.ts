@@ -335,12 +335,14 @@ export interface WinspotReviewRound {
     id: number;
     label: string | null;
     createdAt: string;
+    /** 추첨 뒤에 추가한 조합. 평균에 넣지 않는다 */
+    practice?: boolean;
     pool: number[];
     poolHits: number[] | null;
     poolHitCount: number | null;
     combos: WinspotReviewCombo[];
   }[];
-  prints: { id: number; createdAt: string; combos: WinspotReviewCombo[] }[];
+  prints: { id: number; createdAt: string; practice?: boolean; combos: WinspotReviewCombo[] }[];
 }
 
 export interface WinspotReview {
