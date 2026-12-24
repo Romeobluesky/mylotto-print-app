@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { notifyUsageChanged } from './UsageBadge';
-import { Ball, Chip, ChoiceButton, ballClass } from './analysis/ui';
+import { Ball, Chip, ChoiceButton, Traits, ballClass } from './analysis/ui';
 
 /**
  * AI 분석 비서 화면 (2단계)
@@ -35,7 +35,7 @@ interface ChatMessage {
 }
 
 type CellState = 'none' | 'pool' | 'fixed';
-type RuleMode = 'off' | 'oddeven' | 'full';
+type RuleMode = 'off' | 'oddeven' | 'lowhigh' | 'full';
 
 const QUICK_PROMPTS = [
   '이번 회차 주력 지표 브리핑해줘',
@@ -71,8 +71,24 @@ function RichText({ text }: { text: string }) {
 
 function rulesFor(mode: RuleMode, oddeven: WinspotOddEven | null): PositionRule[] | undefined {
   if (mode === 'off' || !oddeven) return undefined;
-  return oddeven.positions.map((p) =>
-    mode === 'full' ? (p.prediction.pattern as PositionRule) : (p.prediction.oddEven as PositionRule),
+  return oddeven.positions.map(({ prediction }) => {
+    if (mode === 'full') return prediction.pattern as PositionRule;
+    return mode === 'lowhigh' ? prediction.lowHigh : prediction.oddEven;
+  });
+}
+
+/** 자리별 예측 한 줄. 지금 조건으로 쓰지 않는 줄은 흐리게 보여 준다 */
+function PatternRow({ label, values, applied }: { label: string; values: string[]; applied: boolean }) {
+  return (
+    <div className={cn('flex items-center gap-2', !applied && 'opacity-40')}>
+      <span className="w-7">{label}</span>
+      <span className="flex gap-1.5">
+        {values.map((v, i) => (
+          <Traits key={i} value={v} />
+        ))}
+      </span>
+      {!applied && <span>참고 (적용 안 함)</span>}
+    </div>
   );
 }
 
@@ -362,10 +378,31 @@ export function AiAssistant({
     });
   };
 
+  /** 1~5개만 골랐을 때: 고른 번호 그대로 반자동 조합 하나를 결과 목록 끝에 붙인다 (서버를 거치지 않는다) */
+  const addSemiAuto = () => {
+    const prev = result?.combinations ?? [];
+    if (prev.some((c) => c.numbers.join(',') === pool.join(','))) return setGenError('이미 목록에 있는 반자동 조합입니다.');
+    const odd = pool.filter((n) => n % 2 === 1).length;
+    const combo = {
+      numbers: pool,
+      sum: pool.reduce((a, b) => a + b, 0),
+      ac: 0,
+      oddEven: { odd, even: pool.length - odd },
+    };
+    setResult({
+      ...(result ?? { inning: inning ?? 0, poolSize: pool.length, totalCombinations: 0, passedCount: 0, blockedBy: {} }),
+      combinations: [...prev, combo],
+    });
+    setChecked((c) => new Set(c).add(prev.length));
+    setAddedMsg('');
+    setSaveError('');
+  };
+
   const generate = async () => {
     setGenError('');
+    if (pool.length === 0) return setGenError('번호판에서 번호를 골라 주세요.');
+    if (pool.length < 6) return addSemiAuto();
     const n = Number(count);
-    if (pool.length < 6) return setGenError('번호판에서 6개 이상 골라 주세요.');
     if (!Number.isInteger(n) || n < 1 || n > 50) return setGenError('조합 수는 1~50 사이로 입력해 주세요.');
     setGenerating(true);
     const r = await ipc.winspotGenerate({ pool, fixed, count: n, positionRules: rulesFor(ruleMode, oddeven) });
@@ -382,7 +419,9 @@ export function AiAssistant({
     const added = await ipc.addToPrintList(groups);
     // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
     // 회차는 서버가 정한다(다음 추첨 회차). 화면의 회차는 잠시 늦을 수 있다
-    const rec = await ipc.winspotRecordPicks({ inning: null, label: pickNote || null, pool, combos: groups });
+    // 반자동 조합은 번호판을 바꿔 가며 모을 수 있으므로, 조합에 쓴 번호를 모두 풀에 넣는다
+    const usedPool = [...new Set([...pool, ...groups.flat()])].sort((a, b) => a - b);
+    const rec = await ipc.winspotRecordPicks({ inning: null, label: pickNote || null, pool: usedPool, combos: groups });
     setAddedMsg(
       printListMessage(groups.length, added) +
         (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
@@ -662,6 +701,7 @@ export function AiAssistant({
               [
                 ['off', '안 씀'],
                 ['oddeven', '홀짝만'],
+                ['lowhigh', '저고만'],
                 ['full', '홀짝+저고'],
               ] as [RuleMode, string][]
             ).map(([k, label]) => (
@@ -677,14 +717,29 @@ export function AiAssistant({
             ))}
           </div>
           {oddeven && ruleMode !== 'off' && (
-            <p className="text-xs text-muted-foreground">
-              적용 패턴: {rulesFor(ruleMode, oddeven)?.join(' · ')}
-            </p>
+            <div className="space-y-1 text-xs text-muted-foreground">
+              <div>적용 패턴 (1~6번째 자리)</div>
+              <PatternRow
+                label="홀짝"
+                values={oddeven.positions.map((p) => p.prediction.oddEven)}
+                applied={ruleMode !== 'lowhigh'}
+              />
+              <PatternRow
+                label="저고"
+                values={oddeven.positions.map((p) => p.prediction.lowHigh)}
+                applied={ruleMode !== 'oddeven'}
+              />
+            </div>
           )}
-          <Button size="sm" className="h-8 w-full gap-1.5" onClick={() => void generate()} disabled={generating || pool.length < 6}>
+          <Button size="sm" className="h-8 w-full gap-1.5" onClick={() => void generate()} disabled={generating || pool.length === 0}>
             {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
             번호판으로 조합 만들기
           </Button>
+          {pool.length > 0 && pool.length < 6 && (
+            <p className="text-xs text-muted-foreground">
+              고른 {pool.length}개로 반자동 조합 1개를 목록에 더합니다. 조합 수와 홀짝추세는 적용하지 않습니다.
+            </p>
+          )}
           {genError && <p className="text-[13px] text-destructive">{genError}</p>}
         </div>
 
@@ -693,7 +748,8 @@ export function AiAssistant({
             <div className="flex items-baseline justify-between">
               <h3 className="text-[15px] font-semibold">생성 결과</h3>
               <span className="text-xs text-muted-foreground">
-                {result.totalCombinations.toLocaleString()}개 중 {result.passedCount.toLocaleString()}개 통과
+                {result.totalCombinations > 0 &&
+                  `${result.totalCombinations.toLocaleString()}개 중 ${result.passedCount.toLocaleString()}개 통과`}
                 {checked.size > 0 && (
                   <span className="ml-1">
                     <CopyButton
@@ -737,9 +793,20 @@ export function AiAssistant({
                       {c.numbers.map((n) => (
                         <Ball key={n} n={n} size="sm" />
                       ))}
+                      {Array.from({ length: 6 - c.numbers.length }, (_, k) => (
+                        <span
+                          key={`auto-${k}`}
+                          title="판매점에서 자동으로 채워지는 번호"
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/60 text-xs font-semibold text-muted-foreground"
+                        >
+                          ?
+                        </span>
+                      ))}
                     </div>
                     <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                      합 {c.sum} · AC {c.ac} · {c.oddEven.odd}:{c.oddEven.even}
+                      {c.numbers.length < 6
+                        ? `반자동 · ${c.numbers.length}개 선택`
+                        : `합 ${c.sum} · AC ${c.ac} · ${c.oddEven.odd}:${c.oddEven.even}`}
                     </span>
                   </label>
                 ))}
