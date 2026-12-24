@@ -57,6 +57,12 @@ export interface OpenFileResult {
   invalidLineCount: number;
 }
 
+/** 조합 파일 저장 결과. 저장 창에서 취소하면 canceled */
+export type SaveFileResult =
+  | { status: 'saved'; fileName: string }
+  | { status: 'canceled' }
+  | { status: 'error'; error: string };
+
 export interface PrintPayload {
   combinations: number[][];
   settings: AppSettings;
@@ -97,6 +103,8 @@ export interface PrintListRequest {
 
 export interface ApiBridge {
   openFile: () => Promise<OpenFileResult>;
+  /** 저장 위치를 물어 조합을 한 줄에 하나씩 쉼표로 구분한 txt 로 저장한다 */
+  saveCombinations: (groups: number[][], suggestedName: string) => Promise<SaveFileResult>;
   listPrinters: () => Promise<PrinterInfo[]>;
   print: (payload: PrintPayload) => Promise<PrintResult>;
   testPrint: (payload: TestPrintPayload) => Promise<PrintResult>;

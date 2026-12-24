@@ -15,6 +15,7 @@ import type {
   WinspotBriefingResponse,
   WinspotDeepResponse,
   PrintListRequest,
+  SaveFileResult,
 } from '@shared/index';
 
 function bridge(): ApiBridge {
@@ -26,6 +27,8 @@ function bridge(): ApiBridge {
 
 export const ipc = {
   openFile: (): Promise<OpenFileResult> => bridge().openFile(),
+  saveCombinations: (groups: number[][], suggestedName: string): Promise<SaveFileResult> =>
+    bridge().saveCombinations(groups, suggestedName),
   listPrinters: (): Promise<PrinterInfo[]> => bridge().listPrinters(),
   print: (payload: PrintPayload): Promise<PrintResult> => bridge().print(payload),
   testPrint: (payload: TestPrintPayload): Promise<PrintResult> => bridge().testPrint(payload),

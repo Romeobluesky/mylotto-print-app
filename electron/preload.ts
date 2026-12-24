@@ -16,10 +16,13 @@ import type {
   WinspotBriefingResponse,
   WinspotDeepResponse,
   PrintListRequest,
+  SaveFileResult,
 } from '@shared/index';
 
 const api: ApiBridge = {
   openFile: () => ipcRenderer.invoke('file:open') as Promise<OpenFileResult>,
+  saveCombinations: (groups: number[][], suggestedName: string) =>
+    ipcRenderer.invoke('file:save', groups, suggestedName) as Promise<SaveFileResult>,
   listPrinters: () => ipcRenderer.invoke('printer:list') as Promise<PrinterInfo[]>,
   print: (payload: PrintPayload) =>
     ipcRenderer.invoke('printer:print', payload) as Promise<PrintResult>,

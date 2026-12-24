@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ClipboardCopy, Copy, Loader2, MessageSquarePlus, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
+import { Check, ClipboardCopy, Copy, Download, Loader2, MessageSquarePlus, Send, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
 import type {
   PositionRule,
   WinspotAiEvent,
@@ -214,6 +214,8 @@ export function AiAssistant({
   const [result, setResult] = useState<WinspotGenerateResult | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [addedMsg, setAddedMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const [usage, setUsage] = useState<WinspotUsage | null>(null);
   const loadUsage = useCallback(async () => {
@@ -249,6 +251,7 @@ export function AiAssistant({
     setResult(r);
     setChecked(new Set(r.combinations.map((_, i) => i)));
     setAddedMsg('');
+    setSaveError('');
   }, []);
 
   /* AI 이벤트 수신 */
@@ -349,6 +352,7 @@ export function AiAssistant({
     if (!result) return;
     const groups = result.combinations.filter((_, i) => checked.has(i)).map((c) => c.numbers);
     if (groups.length === 0) return;
+    setSaveError('');
     const added = await ipc.addToPrintList(groups);
     // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
     const rec = await ipc.winspotRecordPicks({ inning, label: pickNote || null, pool, combos: groups });
@@ -356,6 +360,19 @@ export function AiAssistant({
       printListMessage(groups.length, added) +
         (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
     );
+  };
+
+  const saveToFile = async () => {
+    if (!result) return;
+    const groups = result.combinations.filter((_, i) => checked.has(i)).map((c) => c.numbers);
+    if (groups.length === 0) return;
+    setAddedMsg('');
+    setSaveError('');
+    setSaving(true);
+    const r = await ipc.saveCombinations(groups, `${inning ? `${inning}회_` : ''}조합_${groups.length}개.txt`);
+    setSaving(false);
+    if (r.status === 'saved') setAddedMsg(`${groups.length}개 조합을 ${r.fileName} 파일로 저장했습니다.`);
+    else if (r.status === 'error') setSaveError(r.error);
   };
 
   const busy = !!activeRequest;
@@ -704,12 +721,24 @@ export function AiAssistant({
                 <Button size="sm" className="h-8 flex-1 gap-1.5" onClick={() => void addToPrint()} disabled={checked.size === 0}>
                   인쇄 목록에 추가 ({checked.size})
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5"
+                  onClick={() => void saveToFile()}
+                  disabled={checked.size === 0 || saving}
+                  title="고른 조합을 txt 파일로 저장"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  파일 저장
+                </Button>
                 <Button size="sm" variant="ghost" className="h-8" onClick={() => setResult(null)} title="결과 지우기">
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
             )}
             {addedMsg && <p className="text-[13px] text-emerald-300">{addedMsg}</p>}
+            {saveError && <p className="text-[13px] text-destructive">{saveError}</p>}
           </div>
         )}
       </aside>

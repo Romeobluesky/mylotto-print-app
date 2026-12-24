@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, shell, Tray } from 'electron';
 import { basename, extname, join } from 'node:path';
-import type { AppSettings, OpenFileResult, PrintListRequest, PrintPayload, TestPrintPayload } from '@shared/index';
-import { parseLottoFile } from './services/file-parser';
+import type { AppSettings, OpenFileResult, PrintListRequest, PrintPayload, SaveFileResult, TestPrintPayload } from '@shared/index';
+import { parseLottoFile, saveLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
 import { aiChatStream, apiGet, apiPost, getStatus, login, logout, setPhoto } from './services/winspot';
@@ -291,6 +291,40 @@ function registerIpc() {
       combinations: parsed.combinations,
       invalidLineCount: parsed.invalidLineCount,
     };
+  });
+
+  ipcMain.handle('file:save', async (event, groups: unknown, suggestedName: unknown): Promise<SaveFileResult> => {
+    const valid =
+      Array.isArray(groups) &&
+      groups.length > 0 &&
+      groups.every((g) => Array.isArray(g) && g.length > 0 && g.every((n) => Number.isInteger(n) && n >= 1 && n <= 45));
+    if (!valid) return { status: 'error', error: '저장할 조합이 없습니다.' };
+
+    const options: Electron.SaveDialogOptions = {
+      title: '조합 파일 저장',
+      defaultPath: typeof suggestedName === 'string' ? basename(suggestedName) : '조합.txt',
+      filters: [{ name: 'Text', extensions: ['txt'] }],
+    };
+    // 인쇄 창이 떠 있으면 항상 앞에 있으므로 그 창에, 아니면 요청한 창에 붙여 띄운다
+    const printVisible = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized();
+    const parent = printVisible ? mainWindow : BrowserWindow.fromWebContents(event.sender);
+    const result = await (parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options));
+    if (result.canceled || !result.filePath) return { status: 'canceled' };
+
+    // 덮어쓰기는 저장 창이 확인한 이름일 때만 한다. 확장자를 붙여 이름이 달라지면 기존 파일을 지키고 실패시킨다
+    const hasTxt = extname(result.filePath).toLowerCase() === '.txt';
+    const filePath = hasTxt ? result.filePath : `${result.filePath}.txt`;
+    try {
+      await saveLottoFile(filePath, groups as number[][], hasTxt);
+      return { status: 'saved', fileName: basename(filePath) };
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') return { status: 'error', error: `${basename(filePath)} 파일이 이미 있습니다. 다른 이름으로 저장해 주세요.` };
+      if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+        return { status: 'error', error: '이 위치에 저장할 수 없습니다. 권한이 없거나 다른 프로그램에서 파일을 쓰고 있습니다.' };
+      }
+      return { status: 'error', error: `파일을 저장하지 못했습니다: ${(e as Error).message}` };
+    }
   });
 
   ipcMain.handle('printer:list', async () => listPrinters());
