@@ -129,3 +129,11 @@ input[type='number'] {
   scrollbar-width: thin;
   scrollbar-color: hsl(var(--muted-foreground) / 0.12) transparent;
 }
+
+/* 스크롤바 없는 영역 — 위치는 ScrollRing 의 원형 버튼이 보여 준다 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

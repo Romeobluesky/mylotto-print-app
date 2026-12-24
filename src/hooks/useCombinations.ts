@@ -28,11 +28,13 @@ export function useCombinations() {
 
   /**
    * 목록 끝에 새 묶음으로 추가 (5개씩 새 번호 그룹). 이미 목록에 있는 조합은 빼고, 실제로 추가한 개수를 돌려준다.
+   * 반자동(6개 미만)은 나머지 번호가 게임마다 다르게 채워지므로 같은 번호라도 빼지 않는다.
    * 파일 안에서 같은 줄이 되풀이되는 것은 일부러 여러 장 사는 경우이므로 그대로 둔다.
    */
   const addMany = useCallback((groups: number[][], source: CombinationSource): number => {
     const seen = new Set(itemsRef.current.map((it) => keyOf(it.numbers)));
     const fresh = groups.filter((numbers) => {
+      if (numbers.length < 6) return true;
       const key = keyOf(numbers);
       if (seen.has(key)) return false;
       if (source === 'ai') seen.add(key);

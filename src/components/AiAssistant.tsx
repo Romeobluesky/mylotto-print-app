@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
+import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
 import { Ball, Chip, ChoiceButton, Traits, ballClass } from './analysis/ui';
 
@@ -378,10 +379,12 @@ export function AiAssistant({
     });
   };
 
-  /** 1~5개만 골랐을 때: 고른 번호 그대로 반자동 조합 하나를 결과 목록 끝에 붙인다 (서버를 거치지 않는다) */
+  /**
+   * 1~5개만 골랐을 때: 고른 번호 그대로 반자동 조합 하나를 결과 목록 끝에 붙인다 (서버를 거치지 않는다).
+   * 나머지는 판매점에서 게임마다 다르게 채워지므로 같은 번호로 여러 개 만들 수 있다
+   */
   const addSemiAuto = () => {
     const prev = result?.combinations ?? [];
-    if (prev.some((c) => c.numbers.join(',') === pool.join(','))) return setGenError('이미 목록에 있는 반자동 조합입니다.');
     const odd = pool.filter((n) => n % 2 === 1).length;
     const combo = {
       numbers: pool,
@@ -472,7 +475,11 @@ export function AiAssistant({
     <div className="grid h-full min-h-0 grid-cols-[1fr_420px]">
       {/* ── 대화 ── */}
       <div className="flex min-h-0 flex-col border-r">
-        <div ref={listRef} className="flex-1 space-y-3 overflow-auto p-4">
+        <ScrollRing
+          scrollRef={listRef}
+          className="flex-1"
+          contentClassName={cn('space-y-3 p-4', messages.length === 0 && 'h-full')}
+        >
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
               <Sparkles className="h-6 w-6 text-primary" />
@@ -543,7 +550,7 @@ export function AiAssistant({
               </div>
             ),
           )}
-        </div>
+        </ScrollRing>
 
         <form
           className="px-4 pb-3 pt-1"
@@ -624,7 +631,8 @@ export function AiAssistant({
       </div>
 
       {/* ── 번호판 · 조합 ── */}
-      <aside className="flex min-h-0 flex-col overflow-auto bg-card p-5">
+      <aside className="flex min-h-0 flex-col bg-card">
+        <ScrollRing className="flex-1" contentClassName="flex flex-col p-5">
         <div className="mb-2 flex items-baseline justify-between">
           <h3 className="text-[15px] font-semibold">번호판</h3>
           <span className="text-xs text-muted-foreground">
@@ -648,7 +656,8 @@ export function AiAssistant({
         />
         {pickNote && <p className="mb-1.5 text-xs text-foreground">{pickNote}</p>}
         {boardFrom !== null && <StaleNote>{boardFrom}회 때 고른 번호입니다. {inning}회 데이터로 다시 골라 주세요.</StaleNote>}
-        <div className="grid grid-cols-9 gap-1.5">
+        {/* 로또 OMR 용지와 같은 배열: 한 줄에 7개 */}
+        <div className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
             const st = cells[n] ?? 'none';
             return (
@@ -737,7 +746,7 @@ export function AiAssistant({
           </Button>
           {pool.length > 0 && pool.length < 6 && (
             <p className="text-xs text-muted-foreground">
-              고른 {pool.length}개로 반자동 조합 1개를 목록에 더합니다. 조합 수와 홀짝추세는 적용하지 않습니다.
+              누를 때마다 고른 {pool.length}개로 반자동 조합 1개를 목록에 더합니다. 같은 번호도 여러 번 넣을 수 있습니다. 조합 수와 홀짝추세는 적용하지 않습니다.
             </p>
           )}
           {genError && <p className="text-[13px] text-destructive">{genError}</p>}
@@ -842,6 +851,7 @@ export function AiAssistant({
             {saveError && <p className="text-[13px] text-destructive">{saveError}</p>}
           </div>
         )}
+        </ScrollRing>
       </aside>
     </div>
   );

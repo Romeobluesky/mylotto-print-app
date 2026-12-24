@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUp,
   Bot,
   CheckCircle2,
   History,
@@ -47,6 +46,7 @@ import { DeepAnalysisView } from './DeepAnalysisView';
 import { UsageBadge, notifyUsageChanged } from './UsageBadge';
 import { ProfilePhoto } from './ProfilePhoto';
 import { ReviewView } from './ReviewView';
+import { ScrollRing } from './ScrollRing';
 import { cn } from '@/lib/utils';
 
 /**
@@ -683,35 +683,29 @@ const TABS = [
   { key: 'review', label: '복기', icon: History },
 ] as const;
 
-/** 스크롤 영역. 조금 내려가면 오른쪽 아래에 맨 위로 가는 버튼이 나온다 */
-function ScrollPane({ hidden, children }: { hidden?: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
-  const toTop = () => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    ref.current?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-  };
+/** 상단 메뉴 아래 한 줄: 지난 회차 당첨번호. 보너스 볼은 참고로 보여 주기만 하고 분석에는 쓰지 않는다 */
+function LastDrawBar({ draws }: { draws: WinspotLatestDraws }) {
+  const d = draws.draws.find((x) => x.no === draws.latestNo);
+  if (!d) return null;
   return (
-    <main className={cn('relative min-h-0 flex-1', hidden && 'hidden')}>
-      <div
-        ref={ref}
-        className="absolute inset-0 overflow-auto p-5"
-        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 200)}
-      >
-        {children}
+    <div className="flex shrink-0 items-center gap-4 border-b bg-card/60 px-5 py-2">
+      <span className="text-sm">
+        지난 <b className="font-semibold tabular-nums">{d.no}회차</b> 당첨번호
+      </span>
+      <div className="flex items-center gap-1.5">
+        {d.numbers.map((n) => (
+          <Ball key={n} n={n} />
+        ))}
+        {d.bonus != null && (
+          <>
+            <span className="px-0.5 text-sm text-muted-foreground">+</span>
+            <Ball n={d.bonus} />
+            <span className="text-xs text-muted-foreground">보너스</span>
+          </>
+        )}
       </div>
-      {scrolled && (
-        <button
-          type="button"
-          onClick={toTop}
-          title="맨 위로"
-          aria-label="맨 위로"
-          className="absolute bottom-6 right-6 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <ArrowUp className="h-5 w-5" />
-        </button>
-      )}
-    </main>
+      {d.date && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{d.date} 추첨</span>}
+    </div>
   );
 }
 
@@ -852,7 +846,7 @@ export function BriefingView() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <UsageBadge refreshKey={tab} />
-          <Button size="sm" variant="outline" className="mr-3 h-9 gap-2" onClick={() => void ipc.openPrintWindow()}>
+          <Button size="sm" className="mr-3 h-9 gap-2" onClick={() => void ipc.openPrintWindow()}>
             <Printer className="h-4 w-4" />
             마킹 인쇄
           </Button>
@@ -868,6 +862,8 @@ export function BriefingView() {
           </Button>
         </div>
       </header>
+
+      {data?.draws.data && <LastDrawBar draws={data.draws.data} />}
 
       {changedTo !== null && (
         <div role="status" className="flex shrink-0 items-center gap-3 border-b bg-primary/15 px-5 py-2 text-[13px]">
@@ -889,18 +885,18 @@ export function BriefingView() {
       </div>
 
       {tab === 'deep' && (
-        <ScrollPane key={`deep-${nextNo}`}>
+        <ScrollRing key={`deep-${nextNo}`} className="flex-1" contentClassName="p-5">
           <DeepAnalysisView />
-        </ScrollPane>
+        </ScrollRing>
       )}
 
       {tab === 'review' && (
-        <ScrollPane key={`review-${nextNo}`}>
+        <ScrollRing key={`review-${nextNo}`} className="flex-1" contentClassName="p-5">
           <ReviewView />
-        </ScrollPane>
+        </ScrollRing>
       )}
 
-      <ScrollPane hidden={tab !== 'briefing'}>
+      <ScrollRing className={cn('flex-1', tab !== 'briefing' && 'hidden')} contentClassName={cn('p-5', !data && 'h-full')}>
         {!data ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -920,7 +916,7 @@ export function BriefingView() {
         <p className="mx-auto mt-4 max-w-6xl text-xs text-muted-foreground">
           모든 지표는 과거 추첨 결과의 통계이며, 다음 회차 당첨을 보장하지 않습니다.
         </p>
-      </ScrollPane>
+      </ScrollRing>
     </div>
   );
 }
