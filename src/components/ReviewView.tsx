@@ -25,7 +25,7 @@ function Balls({
 }) {
   const win = new Set(drawn?.numbers ?? []);
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-2">
       {numbers.map((n) => (
         <Ball
           key={n}
@@ -329,7 +329,7 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
         <section key={g.key} className={cn('space-y-3.5', INDICATOR_CARD)}>
           <IndicatorTitle indicator={g.key} />
           {g.rows.length === 0 && <p className="text-[13px] text-muted-foreground">이 회차는 저장된 데이터가 없습니다.</p>}
-          <ul className="space-y-1.5">
+          <ul className="space-y-2">
             {g.rows.map((s) => (
               <li
                 key={s.id}
@@ -337,7 +337,7 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
                 title={`${s.label} ${s.numbers.length}개: ${s.numbers.join(', ')}`}
               >
                 <b className={cn('font-semibold', s.label === 'HOT' && 'text-rose-300', s.label === 'COOL' && 'text-sky-300')}>{s.label}</b>
-                <span className="flex flex-wrap gap-1">
+                <span className="flex flex-wrap gap-1.5">
                   {s.hits.map((n) => (
                     <Ball key={n} n={n} size="sm" />
                   ))}
@@ -583,13 +583,13 @@ export function ReviewView() {
 
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <Ball n={7} size="sm" state="hit" /> 적중
+          <Ball n={7} size="sm" state="hit" sample /> 적중
         </span>
         <span className="flex items-center gap-1.5">
-          <Ball n={7} size="sm" state="bonus" /> 보너스 적중 (2등 판정용)
+          <Ball n={7} size="sm" state="bonus" sample /> 보너스 적중 (2등 판정용)
         </span>
         <span className="flex items-center gap-1.5">
-          <Ball n={7} size="sm" state="miss" /> 빗나감
+          <Ball n={7} size="sm" state="miss" sample /> 빗나감
         </span>
         <span>무작위 기대 = 같은 개수를 아무렇게나 골랐을 때의 평균 적중 개수</span>
         <span>HOT · COOL = 고정수 중심 6개 중 3개 이상에서 잡힌 번호</span>

@@ -1,5 +1,6 @@
 import { BarChart3, Pin, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { FOCUS_CLASS, useNumberFocus } from './number-focus';
 
 /**
  * WinSpot 분석 창 공통 부품 (브리핑 · 심층 분석 · AI 비서 · 복기)
@@ -30,17 +31,43 @@ export function ballFadedClass(n: number): string {
 
 export type BallState = 'plain' | 'hit' | 'miss' | 'bonus';
 
-export function Ball({ n, size = 'md', state = 'plain' }: { n: number; size?: 'sm' | 'md' | 'lg'; state?: BallState }) {
+/** 클릭하면 같은 화면의 같은 번호를 모두 강조한다. 범례처럼 번호가 아닌 견본은 sample 로 쓴다 */
+export function Ball({
+  n,
+  size = 'md',
+  state = 'plain',
+  sample = false,
+}: {
+  n: number;
+  size?: 'sm' | 'md' | 'lg';
+  state?: BallState;
+  sample?: boolean;
+}) {
+  const { focused, toggle } = useNumberFocus();
+  const on = !sample && focused === n;
   return (
     <span
+      onClick={
+        sample
+          ? undefined
+          : (e) => {
+              // 조합 줄(label) 안에서는 체크가 함께 바뀌지 않게 한다. 버튼 안에서는 버튼도 그대로 동작한다
+              e.preventDefault();
+              toggle(n);
+            }
+      }
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full font-semibold tabular-nums',
+        !sample && 'cursor-pointer select-none hover:brightness-110',
         size === 'sm' && 'h-6 w-6 text-xs',
         size === 'md' && 'h-8 w-8 text-sm',
         size === 'lg' && 'h-9 w-9 text-[15px]',
         state === 'miss' ? 'bg-muted text-muted-foreground' : ballClass(n),
         state === 'hit' && 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-card',
         state === 'bonus' && 'ring-2 ring-amber-300 ring-offset-2 ring-offset-card',
+        on && FOCUS_CLASS,
+        on && (state === 'plain' || state === 'miss') && 'ring-primary',
+        on && state === 'miss' && 'text-foreground',
       )}
       title={state === 'hit' ? `${n} 적중` : state === 'bonus' ? `${n} 보너스 적중` : undefined}
     >
@@ -58,6 +85,37 @@ export function BallRow({ nums, empty = '없음' }: { nums: number[]; empty?: st
       ))}
     </div>
   );
+}
+
+/* ── 표 (브리핑 카드 공통): 제목 줄 + 줄마다 칸 ── */
+
+export function DataTable({ head, className, children }: { head: React.ReactNode[]; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn('overflow-hidden rounded-lg border', className)}>
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr className="bg-muted/70 text-xs text-muted-foreground">
+            {head.map((h, i) => (
+              <th key={i} scope="col" className={cn('whitespace-nowrap border-b px-3 py-2 font-medium', i > 0 && 'border-l')}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 줄 제목 칸 */
+export function RowHead({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
+  return <th scope="row" className={cn('w-px whitespace-nowrap bg-muted/30 px-3 py-2 text-left font-semibold', className)} {...props} />;
+}
+
+/** 값 칸. 번호 묶음이 아니면 가운데로 맞춘다 */
+export function Cell({ left = false, className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement> & { left?: boolean }) {
+  return <td className={cn('border-l px-3 py-2', left ? 'text-left' : 'text-center', className)} {...props} />;
 }
 
 /* ── 카드 ── */

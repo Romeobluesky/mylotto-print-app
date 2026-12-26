@@ -30,16 +30,20 @@ import { ipc } from '@/ipc/client';
 import {
   Ball,
   BallRow,
+  Cell,
   Chip,
   ChoiceButton,
+  DataTable,
   INDICATOR_CARD,
   IndicatorTitle,
   Panel,
+  RowHead,
   Traits,
   ballClass,
   ballFadedClass,
   type IndicatorKey,
 } from './analysis/ui';
+import { FOCUS_CLASS, NumberFocusProvider, useNumberFocus } from './analysis/number-focus';
 import { AiAssistant } from './AiAssistant';
 import { LoginForm } from './LoginForm';
 import { DeepAnalysisView } from './DeepAnalysisView';
@@ -115,6 +119,7 @@ function InsightCard({
   );
 }
 
+/** 브리핑 표 한 줄: 구분 | 강조 번호 */
 function EvidenceRow({
   label,
   note,
@@ -127,16 +132,30 @@ function EvidenceRow({
   children: React.ReactNode[];
 }) {
   return (
-    <div className="grid grid-cols-[62px_1fr] gap-2">
-      <span className="flex h-7 items-center gap-1.5 text-xs">
-        <b className={cn('font-semibold', labelClass)}>{label}</b>
-        {note && <span className="text-muted-foreground">{note}</span>}
-      </span>
-      <div className="flex min-h-7 flex-wrap items-center gap-1.5">
-        {children.length > 0 ? children : <span className="text-xs text-muted-foreground">강조 번호 없음</span>}
-      </div>
-    </div>
+    <tr>
+      <RowHead className={labelClass}>
+        {label}
+        {note && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{note}</span>}
+      </RowHead>
+      <Cell left>
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+          {children.length > 0 ? children : <span className="text-xs text-muted-foreground">강조 번호 없음</span>}
+        </div>
+      </Cell>
+    </tr>
   );
+}
+
+/** 자리마다 홀짝·저고 한 글자. 예측이 없으면 – */
+function PatternCells({ pattern, chars }: { pattern: string[]; chars: string }) {
+  return pattern.map((p, i) => {
+    const v = [...p].filter((ch) => chars.includes(ch)).join('');
+    return (
+      <Cell key={i} className="px-1">
+        {v ? <Traits value={v} /> : <span className="text-muted-foreground">–</span>}
+      </Cell>
+    );
+  });
 }
 
 function AiBriefingCard({ inning, presets }: { inning: number | null; presets: { key: string; name: string }[] }) {
@@ -256,44 +275,50 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
           {/* 카드 3장의 제목 · 근거 번호 · 설명 줄을 subgrid 로 서로 맞춘다 */}
           <div className="grid grid-cols-3 grid-rows-[auto_auto_1fr] gap-x-4">
             <InsightCard indicator="hotcool" comment={c.hotcool.comment}>
-              {(['hot', 'cool'] as const).map((kind) => (
-                <EvidenceRow key={kind} label={kind.toUpperCase()} labelClass={kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
-                  {c.hotcool.highlights
-                    .filter((h) => h.kind === kind)
-                    .map((h, i) => (
-                      <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-2.5 text-xs">
-                        <Ball n={h.num} size="sm" />
-                        {h.preset ? presetName(h.preset) : h.preset_count !== null ? `${h.preset_count}개 중심` : null}
-                      </span>
-                    ))}
-                </EvidenceRow>
-              ))}
+              <DataTable head={['구분', '강조 번호']}>
+                {(['hot', 'cool'] as const).map((kind) => (
+                  <EvidenceRow key={kind} label={kind.toUpperCase()} labelClass={kind === 'hot' ? 'text-rose-300' : 'text-sky-300'}>
+                    {c.hotcool.highlights
+                      .filter((h) => h.kind === kind)
+                      .map((h, i) => (
+                        <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-2.5 text-xs">
+                          <Ball n={h.num} size="sm" />
+                          {h.preset ? presetName(h.preset) : h.preset_count !== null ? `${h.preset_count}개 중심` : null}
+                        </span>
+                      ))}
+                  </EvidenceRow>
+                ))}
+              </DataTable>
             </InsightCard>
             <InsightCard indicator="special" comment={c.special.comment}>
-              {(['A', 'B', 'C'] as const).map((g) => (
-                <EvidenceRow key={g} label={g} note={GROUP_NAME[g]}>
-                  {c.special.highlights
-                    .filter((h) => h.group === g)
-                    .map((h) => (
-                      <Ball key={h.num} n={h.num} size="sm" />
-                    ))}
-                </EvidenceRow>
-              ))}
+              <DataTable head={['그룹', '강조 번호']}>
+                {(['A', 'B', 'C'] as const).map((g) => (
+                  <EvidenceRow key={g} label={g} note={GROUP_NAME[g]}>
+                    {c.special.highlights
+                      .filter((h) => h.group === g)
+                      .map((h) => (
+                        <Ball key={h.num} n={h.num} size="sm" />
+                      ))}
+                  </EvidenceRow>
+                ))}
+              </DataTable>
             </InsightCard>
             <InsightCard indicator="oddeven" comment={c.oddeven.comment}>
-              <ol className="grid grid-cols-6 gap-1.5">
-                {c.oddeven.pattern.map((p, i) => (
-                  <li key={i} className="flex flex-col items-center gap-2 rounded-lg bg-muted py-2">
-                    <span className="text-xs text-muted-foreground">{i + 1}자리</span>
-                    <Traits value={p} vertical />
-                  </li>
-                ))}
-              </ol>
+              <DataTable head={['자리', ...c.oddeven.pattern.map((_, i) => i + 1)]}>
+                <tr>
+                  <RowHead>홀짝</RowHead>
+                  <PatternCells pattern={c.oddeven.pattern} chars="홀짝" />
+                </tr>
+                <tr>
+                  <RowHead>저고</RowHead>
+                  <PatternCells pattern={c.oddeven.pattern} chars="저고" />
+                </tr>
+              </DataTable>
             </InsightCard>
           </div>
           {c.watch.length > 0 && (
-            <div className="grid grid-cols-[auto_1fr] gap-x-5 px-1 text-sm">
-              <h3 className="font-semibold">짚어 볼 점</h3>
+            <div className="grid grid-cols-[auto_1fr] gap-x-5 rounded-xl border border-blue-400/30 bg-blue-500/15 px-4 py-3.5 text-sm">
+              <h3 className="font-semibold leading-relaxed text-blue-200">짚어 볼 점</h3>
               <ul className="select-text space-y-1.5 leading-relaxed text-foreground/85">
                 {c.watch.map((w, i) => (
                   <li key={i}>{w}</li>
@@ -388,14 +413,14 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
         <span className="ml-auto text-xs text-muted-foreground">자세한 기록은 복기 탭</span>
       </div>
       {lines.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2 text-[13px]">
+        <DataTable head={['항목', '결과']} className="mt-3">
           {lines.map((l) => (
-            <li key={l.label} className="rounded-lg bg-muted/50 px-3 py-2">
-              <div className="text-xs text-muted-foreground">{l.label}</div>
-              <div className="font-medium">{l.value}</div>
-            </li>
+            <tr key={l.label}>
+              <RowHead>{l.label}</RowHead>
+              <Cell left>{l.value}</Cell>
+            </tr>
           ))}
-        </ul>
+        </DataTable>
       ) : (
         <p className="text-[13px] text-muted-foreground">이 회차에는 비교할 AI 제안·인쇄 기록이 없습니다.</p>
       )}
@@ -408,31 +433,31 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
 function LatestDrawsCard({ s }: { s: Section<WinspotLatestDraws> }) {
   return (
     <Card title="최근 당첨번호" error={s.error}>
-      <div className="space-y-1.5">
-        {s.data?.draws.map((d) => (
-          <div key={d.no} className="flex items-center gap-2">
-            <span className="w-14 text-[13px] font-semibold tabular-nums">{d.no}회</span>
-            <div className="flex gap-1">
-              {d.numbers.map((n) => (
-                <Ball key={n} n={n} size="sm" />
-              ))}
-            </div>
-            {d.bonus != null && (
-              <>
-                <span className="text-[13px] text-muted-foreground">+</span>
-                <Ball n={d.bonus} size="sm" />
-              </>
-            )}
-            {d.date && <span className="ml-auto text-xs text-muted-foreground">{d.date}</span>}
-          </div>
-        ))}
-      </div>
+      {s.data && (
+        <DataTable head={['회차', '당첨번호', '보너스', '추첨일']}>
+          {s.data.draws.map((d) => (
+            <tr key={d.no}>
+              <RowHead className="tabular-nums">{d.no}회</RowHead>
+              <Cell>
+                <div className="flex justify-center gap-1.5">
+                  {d.numbers.map((n) => (
+                    <Ball key={n} n={n} size="sm" />
+                  ))}
+                </div>
+              </Cell>
+              <Cell>{d.bonus != null ? <Ball n={d.bonus} size="sm" /> : '–'}</Cell>
+              <Cell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{d.date ?? '–'}</Cell>
+            </tr>
+          ))}
+        </DataTable>
+      )}
     </Card>
   );
 }
 
 function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
   const [presetKey, setPresetKey] = useState<string>('');
+  const { focused, toggle } = useNumberFocus();
   const data = s.data;
   const key = presetKey || data?.presets[0]?.key || '';
 
@@ -462,27 +487,20 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
                 <ChoiceButton
                   key={p.key}
                   selected={p.key === key}
+                  className={p.key === key ? 'bg-black' : undefined}
                   onClick={() => setPresetKey(p.key)}
                 >
                   {p.name}
                 </ChoiceButton>
               ))}
             </div>
-            <Row label={`HOT · ${presetName}`}>
-              <BallRow nums={hot} />
-            </Row>
-            <Row label={`COOL · ${presetName}`}>
-              <BallRow nums={cool} />
-            </Row>
-            <Row label="여러 중심 공통 (3~6)">
-              <BallRow nums={data.consensus} />
-            </Row>
-            <Row label="여러 중심 공통 (1~2)">
-              <BallRow nums={data.weak} />
-            </Row>
-            <Row label="중심기준 외 독립수">
-              <BallRow nums={data.neutral} />
-            </Row>
+            <DataTable head={['구분', '번호', '개수']}>
+              <NumberRow label={`HOT · ${presetName}`} labelClass="text-rose-300" nums={hot} />
+              <NumberRow label={`COOL · ${presetName}`} labelClass="text-sky-300" nums={cool} />
+              <NumberRow label="여러 중심 공통 (3~6)" nums={data.consensus} />
+              <NumberRow label="여러 중심 공통 (1~2)" nums={data.weak} />
+              <NumberRow label="중심기준 외 독립수" nums={data.neutral} />
+            </DataTable>
           </div>
 
           <div>
@@ -494,12 +512,17 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
                   <div
                     key={n}
                     title={`${n}번 — HOT ${c.hot}개 중심 / COOL ${c.cool}개 중심`}
+                    onClick={() => toggle(n)}
                     className={cn(
-                      'flex h-10 w-10 flex-col items-center justify-center rounded-md text-sm font-semibold leading-tight tabular-nums',
+                      'cursor-pointer select-none flex h-10 w-10 flex-col items-center justify-center rounded-md text-sm font-semibold leading-tight tabular-nums',
                       total > 0 ? ballClass(n) : ballFadedClass(n),
                       total >= 3 && 'ring-2 ring-white ring-offset-1 ring-offset-card',
+                      focused === n && cn(FOCUS_CLASS, 'text-base leading-tight ring-primary'),
                     )}
                   >
+                    {focused === n && (
+                      <span aria-hidden className="absolute -left-1.5 -top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-red-600" />
+                    )}
                     {n}
                     {total > 0 && (
                       <span className="text-xs font-medium leading-none">
@@ -523,12 +546,16 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** 표 한 줄: 구분 | 번호 | 개수 */
+function NumberRow({ label, labelClass, nums }: { label: string; labelClass?: string; nums: number[] }) {
   return (
-    <div className="grid grid-cols-[150px_1fr] items-start gap-2">
-      <span className="pt-1 text-[13px] text-muted-foreground">{label}</span>
-      {children}
-    </div>
+    <tr>
+      <RowHead className={labelClass}>{label}</RowHead>
+      <Cell left>
+        <BallRow nums={nums} />
+      </Cell>
+      <Cell className="w-px whitespace-nowrap tabular-nums">{nums.length}개</Cell>
+    </tr>
   );
 }
 
@@ -541,17 +568,11 @@ function SpecialCard({ s }: { s: Section<WinspotSpecial> }) {
       error={s.error}
     >
       {d && (
-        <div className="space-y-3">
-          <Row label={`A · WARM (${d.a.length})`}>
-            <BallRow nums={d.a} />
-          </Row>
-          <Row label={`B · HOT (${d.b.length})`}>
-            <BallRow nums={d.b} />
-          </Row>
-          <Row label={`C · COOL (${d.c.length})`}>
-            <BallRow nums={d.c} />
-          </Row>
-        </div>
+        <DataTable head={['그룹', '번호', '개수']}>
+          <NumberRow label="A · WARM" nums={d.a} />
+          <NumberRow label="B · HOT" nums={d.b} />
+          <NumberRow label="C · COOL" nums={d.c} />
+        </DataTable>
       )}
     </Card>
   );
@@ -567,49 +588,29 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
       error={s.error}
     >
       {d && (
-        <>
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="text-muted-foreground">
-                <th className="py-1 text-left font-normal">포지션</th>
-                <th className="py-1 font-normal">홀짝</th>
-                <th className="py-1 font-normal">저고</th>
-                <th className="py-1 font-normal">다수파</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.positions.map((p) => (
-                <tr key={p.position} className="border-t">
-                  <td className="py-1.5 font-semibold">{p.position}번째</td>
-                  <td className="py-1.5 text-center">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Traits value={p.prediction.oddEven} />
-                      <span className="text-muted-foreground">{pct(p.prediction.oddEvenConfidence)}</span>
-                    </span>
-                  </td>
-                  <td className="py-1.5 text-center">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Traits value={p.prediction.lowHigh} />
-                      <span className="text-muted-foreground">{pct(p.prediction.lowHighConfidence)}</span>
-                    </span>
-                  </td>
-                  <td className="py-1.5 text-center">
-                    <span className={p.agree ? 'text-emerald-300' : 'text-amber-200'}>
-                      {p.majority.oddEven}
-                      {p.majority.lowHigh} {p.agree ? '일치' : '다름'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="mt-3 flex flex-wrap items-center gap-2.5 text-[13px]">
-            예측 패턴
-            {d.positions.map((p) => (
-              <Traits key={p.position} value={p.prediction.pattern} />
-            ))}
-          </div>
-        </>
+        <DataTable head={['자리', '홀짝', '저고', '다수파']}>
+          {d.positions.map((p) => (
+            <tr key={p.position}>
+              <RowHead>{p.position}번째</RowHead>
+              <Cell>
+                <span className="inline-flex items-center gap-1.5">
+                  <Traits value={p.prediction.oddEven} />
+                  <span className="tabular-nums text-muted-foreground">{pct(p.prediction.oddEvenConfidence)}</span>
+                </span>
+              </Cell>
+              <Cell>
+                <span className="inline-flex items-center gap-1.5">
+                  <Traits value={p.prediction.lowHigh} />
+                  <span className="tabular-nums text-muted-foreground">{pct(p.prediction.lowHighConfidence)}</span>
+                </span>
+              </Cell>
+              <Cell className={p.agree ? 'text-emerald-300' : 'text-amber-200'}>
+                {p.majority.oddEven}
+                {p.majority.lowHigh} {p.agree ? '일치' : '다름'}
+              </Cell>
+            </tr>
+          ))}
+        </DataTable>
       )}
     </Card>
   );
@@ -650,24 +651,21 @@ function OverlapCard({ hotcool, special }: { hotcool: Section<WinspotHotCool>; s
         <p className="text-[13px] text-muted-foreground">3개 이상 중심에서 잡힌 번호가 없습니다.</p>
       ) : (
         <>
-          <ul className="grid grid-flow-col grid-cols-2 grid-rows-4 gap-x-6 gap-y-1.5">
+          <DataTable head={['번호', '고정수', '통계 A/B/C', '방향']}>
             {rows.map((r) => (
-              <li key={r.num} className="flex items-center gap-2 text-[13px]">
-                <Ball n={r.num} size="sm" />
-                <span className="whitespace-nowrap">
+              <tr key={r.num}>
+                <RowHead className="text-center">
+                  <Ball n={r.num} size="sm" />
+                </RowHead>
+                <Cell className="whitespace-nowrap">
                   <b className={r.side === 'HOT' ? 'text-rose-300' : 'text-sky-300'}>{r.side}</b> {r.count}개 중심
-                </span>
-                {r.group && (
-                  <span className="ml-auto whitespace-nowrap">
-                    <Chip tone={r.same ? 'good' : 'neutral'}>
-                      {r.group} · {GROUP_NAME[r.group]}
-                    </Chip>
-                  </span>
-                )}
-              </li>
+                </Cell>
+                <Cell className="whitespace-nowrap">{r.group ? `${r.group} · ${GROUP_NAME[r.group]}` : '–'}</Cell>
+                <Cell>{r.group ? <Chip tone={r.same ? 'good' : 'neutral'}>{r.same ? '같음' : '다름'}</Chip> : '–'}</Cell>
+              </tr>
             ))}
-          </ul>
-          <p className="mt-3 text-xs text-muted-foreground">초록 = 고정수와 통계 A/B/C의 방향이 같은 번호</p>
+          </DataTable>
+          <p className="mt-3 text-xs text-muted-foreground">같음 = 고정수와 통계 A/B/C의 방향(HOT/COOL)이 같은 번호</p>
         </>
       )}
     </Card>
@@ -817,6 +815,7 @@ export function BriefingView() {
   const nextNo = data?.draws.data?.nextNo;
 
   return (
+    <NumberFocusProvider scope={tab}>
     <div className="winspot flex h-screen flex-col bg-background text-foreground">
       <header className="flex h-14 shrink-0 items-center gap-6 border-b px-5">
         <h1 className="flex shrink-0 items-center gap-3">
@@ -918,5 +917,6 @@ export function BriefingView() {
         </p>
       </ScrollRing>
     </div>
+    </NumberFocusProvider>
   );
 }

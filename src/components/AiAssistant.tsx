@@ -22,6 +22,7 @@ import { cn, printListMessage } from '@/lib/utils';
 import { ConversationSidebar } from './ConversationSidebar';
 import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
+import { FOCUS_CLASS, useNumberFocus } from './analysis/number-focus';
 import { Ball, Chip, ChoiceButton, Traits, ballClass } from './analysis/ui';
 
 /**
@@ -228,6 +229,7 @@ export function AiAssistant({
   hotcool: WinspotHotCool | null;
   special: WinspotSpecial | null;
 }) {
+  const { focused } = useNumberFocus();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -759,7 +761,7 @@ export function AiAssistant({
         {pickNote && <p className="mb-1.5 text-xs text-foreground">{pickNote}</p>}
         {boardFrom !== null && <StaleNote>{boardFrom}회 때 고른 번호입니다. {inning}회 데이터로 다시 골라 주세요.</StaleNote>}
         {/* 로또 OMR 용지와 같은 배열: 한 줄에 7개 */}
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-2">
           {Array.from({ length: 45 }, (_, i) => i + 1).map((n) => {
             const st = cells[n] ?? 'none';
             return (
@@ -773,6 +775,8 @@ export function AiAssistant({
                   st === 'none' && 'bg-muted text-muted-foreground hover:bg-muted/70',
                   st !== 'none' && ballClass(n),
                   st === 'fixed' && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
+                  // 클릭은 풀·고정에 쓰므로 번호판은 다른 곳에서 고른 번호를 표시만 한다
+                  focused === n && cn(FOCUS_CLASS, st === 'none' && 'text-foreground', st === 'fixed' ? 'ring-foreground ring-offset-primary' : 'ring-primary'),
                 )}
               >
                 {n}
@@ -885,7 +889,7 @@ export function AiAssistant({
                 조건을 통과한 조합이 없습니다. 홀짝추세를 완화하거나 풀을 늘려 보세요.
               </p>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-2">
                 {result.combinations.map((c, i) => (
                   <label key={i} className="flex cursor-pointer items-center gap-2">
                     <Checkbox
@@ -900,7 +904,7 @@ export function AiAssistant({
                       }
                       className="h-3.5 w-3.5"
                     />
-                    <div className="flex gap-0.5">
+                    <div className="flex gap-1.5">
                       {c.numbers.map((n) => (
                         <Ball key={n} n={n} size="sm" />
                       ))}
