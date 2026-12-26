@@ -1,6 +1,6 @@
 {
   "name": "winspot-omr-marker",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "Korean Lotto 6/45 OMR auto-marker & printer (Windows)",
   "main": "out/main/main.js",
   "author": "WinSpot",
