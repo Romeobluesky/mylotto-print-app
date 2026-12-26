@@ -726,10 +726,28 @@ const STALE_MS = 60 * 60 * 1000;
 /** 창을 켜 둔 동안 회차가 바뀌었는지 확인하는 간격 */
 const ROUND_CHECK_MS = 5 * 60 * 1000;
 
+/**
+ * 다음 추첨일: 지난 추첨일(YYYY-MM-DD) 1주 뒤 토요일 20:35.
+ * 추첨이 끝나고 결과가 등록되기 전까지는 "예정"을 뺀다
+ */
+function nextDrawDate(lastDate: string | null | undefined): { text: string; title: string } | null {
+  const at = new Date(`${lastDate}T20:35:00+09:00`);
+  if (!lastDate || Number.isNaN(at.getTime())) return null;
+  at.setDate(at.getDate() + 7);
+  const format = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', ...o });
+  const done = Date.now() >= at.getTime();
+  return {
+    text: `${format({ month: 'long', day: 'numeric', weekday: 'short' })} ${done ? '추첨 · 결과 등록 전' : '추첨 예정'}`,
+    title: `${format({ dateStyle: 'full' })} 오후 8시 35분`,
+  };
+}
+
 export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
+  /** 새로고침을 눌렀을 때: 응답이 빨라도 아이콘이 적어도 한 바퀴 돈다 */
+  const [spinning, setSpinning] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('ai');
 
   const loadedAt = useRef(0);
@@ -827,6 +845,7 @@ export function BriefingView() {
   }
 
   const nextNo = data?.draws.data?.nextNo;
+  const nextDraw = nextDrawDate(data?.draws.data?.draws.find((d) => d.no === (nextNo ?? 0) - 1)?.date);
 
   return (
     <NumberFocusProvider scope={tab}>
@@ -835,7 +854,14 @@ export function BriefingView() {
         <h1 className="flex shrink-0 items-center gap-3">
           <img src={logoUrl} alt="WinSpot" width={109} height={20} className="h-5 w-auto" />
           {nextNo && (
-            <span className="border-l pl-3 text-base font-semibold tabular-nums">{nextNo}회</span>
+            <span className="flex items-baseline gap-2 whitespace-nowrap border-x px-3">
+              <span className="text-base font-semibold tabular-nums">{nextNo}회</span>
+              {nextDraw && (
+                <span className="text-[13px] font-normal tabular-nums text-muted-foreground" title={nextDraw.title}>
+                  {nextDraw.text}
+                </span>
+              )}
+            </span>
           )}
         </h1>
         <nav className="flex gap-1.5">
@@ -846,7 +872,7 @@ export function BriefingView() {
               aria-current={tab === k ? 'page' : undefined}
               onClick={() => setTab(k)}
               className={cn(
-                'flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-9 items-center gap-2 whitespace-nowrap rounded-[4px] px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 tab === k
                   ? 'bg-primary font-semibold text-primary-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -867,8 +893,23 @@ export function BriefingView() {
           <span className="mr-2">
             <ProfilePhoto status={status} onChange={setStatus} />
           </span>
-          <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => void load()} disabled={loading} title="새로고침" aria-label="새로고침">
-            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+          <Button
+            size="icon"
+            variant="ghost"
+            className={cn('h-9 w-9 transition-[color,background-color,transform] active:scale-90 disabled:opacity-100', spinning && 'bg-primary/20 text-primary-foreground')}
+            onClick={() => {
+              setSpinning(true);
+              void load();
+            }}
+            disabled={loading || spinning}
+            title="새로고침"
+            aria-label="새로고침"
+          >
+            <RefreshCw
+              className={cn('h-4 w-4', (loading || spinning) && 'animate-spin [animation-duration:800ms]')}
+              // 불러오기가 끝났으면 돌던 바퀴를 마저 채우고 멈춘다
+              onAnimationIteration={() => !loading && setSpinning(false)}
+            />
           </Button>
           <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => void handleLogout()} title="로그아웃" aria-label="로그아웃">
             <LogOut className="h-4 w-4" />

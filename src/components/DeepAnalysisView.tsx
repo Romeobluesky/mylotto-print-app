@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
 import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
 import { TitleIcon } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
@@ -340,13 +340,25 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
 /* ── 조합 만들기 ── */
 
 /** draw 가 있으면 복습: 만든 조합을 당첨번호와 비교만 하고 인쇄 목록에는 넣지 않는다 */
-function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: WinspotDeepResult['draw'] | null }) {
+function ComboMaker({
+  analysis,
+  draw,
+  numbers,
+  opposite = false,
+}: {
+  analysis: WinspotDeepAnalysis;
+  draw: WinspotDeepResult['draw'] | null;
+  numbers: number[];
+  /** 근거가 적은 번호로 만든다. 조건은 같은 것을 쓴다 */
+  opposite?: boolean;
+}) {
   const c = analysis.content;
-  const pool = useMemo(() => c.agree.map((a) => a.num).sort((a, b) => a - b), [c]);
+  const pool = [...numbers].sort((a, b) => a - b);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [useRules, setUseRules] = useState(true);
   const [count, setCount] = useState('10');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<WinspotGenerateResult | null>(null);
@@ -378,11 +390,26 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
     setChecked(new Set(r.data.combinations.map((_, i) => i)));
   };
 
+  const checkedCombos = () => (result?.combinations ?? []).filter((_, i) => checked.has(i)).map((x) => x.numbers);
+
+  /** winspot.kr 예상번호리스트에 올릴 수 있는 txt 로 저장 */
+  const saveToFile = async () => {
+    const combos = checkedCombos();
+    if (combos.length === 0) return;
+    setMessage('');
+    setError('');
+    setSaving(true);
+    const r = await ipc.saveCombinations(combos, `${analysis.inning}회_심층분석_${opposite ? '반대로_' : ''}조합_${combos.length}개.txt`);
+    setSaving(false);
+    if (r.status === 'saved') setMessage(`${combos.length}개 조합을 ${r.fileName} 파일로 저장했습니다.`);
+    else if (r.status === 'error') setError(r.error);
+  };
+
   const addToPrint = async () => {
-    const combos = (result?.combinations ?? []).filter((_, i) => checked.has(i)).map((x) => x.numbers);
+    const combos = checkedCombos();
     if (combos.length === 0) return;
     const added = await ipc.addToPrintList(combos);
-    const rec = await ipc.winspotRecordPicks({ inning: analysis.inning, label: '심층 분석', pool, combos });
+    const rec = await ipc.winspotRecordPicks({ inning: analysis.inning, label: opposite ? '심층 분석 (반대로)' : '심층 분석', pool, combos });
     setMessage(printListMessage(combos.length, added));
     setError(rec.ok ? '' : `복기 기록은 저장하지 못했습니다: ${rec.error}`);
   };
@@ -390,7 +417,7 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
   const hitsOf = (nums: number[]) => nums.filter((n) => draw?.numbers.includes(n)).length;
 
   return (
-    <Panel icon="combo" title={draw ? '조합 만들어 비교하기' : '조합 만들기'} subtitle="쓰지 않을 조건은 끄세요">
+    <Panel icon="combo" title={`${opposite ? '반대로 ' : ''}${draw ? '조합 만들어 비교하기' : '조합 만들기'}`} subtitle={`${opposite ? `근거가 적은 번호 ${pool.length}개로 만듭니다. ` : ''}쓰지 않을 조건은 끄세요`}>
       <div className="grid grid-cols-2 gap-x-8 gap-y-3">
         {c.conditions.map((x) => (
           <label key={x.kind} className="flex cursor-pointer items-start gap-2.5">
@@ -419,7 +446,7 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
       </div>
 
       <div className="mt-5 flex items-center gap-3 border-t pt-4">
-        {c.passedCount !== null && c.totalCombinations !== null && (
+        {!opposite && c.passedCount !== null && c.totalCombinations !== null && (
           <p className="text-sm">
             <b className="font-semibold tabular-nums">{c.passedCount.toLocaleString()}개</b>
             <span className="text-muted-foreground"> 조합이 모든 조건을 통과합니다 (전체 {c.totalCombinations.toLocaleString()}개)</span>
@@ -441,9 +468,15 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
             </p>
             {message && <p className="ml-auto text-[13px] text-emerald-300">{message}</p>}
             {!draw && result.combinations.length > 0 && (
-              <Button size="sm" variant="outline" className={cn(!message && 'ml-auto')} onClick={() => void addToPrint()} disabled={checked.size === 0}>
-                {checked.size}개 인쇄 목록에 추가
-              </Button>
+              <div className={cn('flex shrink-0 gap-2', !message && 'ml-auto')}>
+                <Button size="sm" variant="outline" onClick={() => void addToPrint()} disabled={checked.size === 0}>
+                  {checked.size}개 인쇄 목록에 추가
+                </Button>
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void saveToFile()} disabled={checked.size === 0 || saving}>
+                  <Download className="h-3.5 w-3.5" />
+                  파일 저장
+                </Button>
+              </div>
             )}
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -486,6 +519,8 @@ const SORTS = [
   { key: 'evidence', label: '근거 개수', title: '한 번 더 누르면 순서가 반대로 바뀝니다', desc: true },
   { key: 'num', label: '번호', title: '한 번 더 누르면 순서가 반대로 바뀝니다', desc: false },
 ] as const;
+/** AI 가 매긴 순서가 없는 반대로 보기의 첫 버튼 */
+const OPPOSITE_SORT = { label: '기본 순서', title: '근거가 적은 순서. 같으면 최근 100회 출현이 적은 번호가 앞입니다' };
 interface Sort {
   key: (typeof SORTS)[number]['key'];
   desc: boolean;
@@ -504,21 +539,22 @@ function sortAgree(list: WinspotDeepAnalysis['content']['agree'], { key, desc }:
   return [...list].sort((a, b) => (desc ? value(b) - value(a) : value(a) - value(b)));
 }
 
-function SortButtons({ sort, onChange }: { sort: Sort; onChange: (s: Sort) => void }) {
+function SortButtons({ sort, onChange, opposite }: { sort: Sort; onChange: (s: Sort) => void; opposite: boolean }) {
   return (
-    <div className="flex gap-1.5" role="group" aria-label="일치하는 번호 정렬">
+    <div className="flex gap-1.5" role="group" aria-label="번호 정렬">
       {SORTS.map((s) => {
         const on = sort.key === s.key;
+        const { label, title } = opposite && s.key === 'ai' ? OPPOSITE_SORT : s;
         const Arrow = sort.desc ? ArrowDown : ArrowUp;
         return (
           <ChoiceButton
             key={s.key}
-            title={s.title}
+            title={title}
             selected={on}
             className="flex items-center gap-1"
             onClick={() => onChange({ key: s.key, desc: on && s.key !== 'ai' ? !sort.desc : s.desc })}
           >
-            {s.label}
+            {label}
             {on && s.key !== 'ai' && <Arrow className="h-3 w-3" aria-label={sort.desc ? '내림차순' : '오름차순'} />}
           </ChoiceButton>
         );
@@ -529,7 +565,7 @@ function SortButtons({ sort, onChange }: { sort: Sort; onChange: (s: Sort) => vo
 
 /* ── 결과 ── */
 
-function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result: WinspotDeepResult | null; labelOf: (id: string) => string; nameOf: (key: string) => string }) {
+function Result({ a, result, opposite, labelOf, nameOf }: { a: WinspotDeepAnalysis; result: WinspotDeepResult | null; opposite: { num: number; evidence: string[] }[]; labelOf: (id: string) => string; nameOf: (key: string) => string }) {
   const c = a.content;
   const [selected, setSelected] = useState<number | null>(c.agree[0]?.num ?? null);
   const [sort, setSort] = useState<Sort>(loadSort);
@@ -537,8 +573,16 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
     setSort(next);
     localStorage.setItem(SORT_KEY, `${next.key}:${next.desc ? 'desc' : 'asc'}`);
   };
-  const maxEvidence = Math.max(1, ...c.agree.map((x) => x.evidence.length));
-  const agree = c.agree.find((x) => x.num === selected);
+  /** 반대로: AI 가 고르지 않은 번호 중 근거가 적은 번호를 본다 */
+  const [flipped, setFlipped] = useState(false);
+  const list = flipped ? opposite.map((x) => ({ ...x, reason: '' })) : c.agree;
+  const changeView = (next: boolean) => {
+    setFlipped(next);
+    setSelected((next ? opposite : c.agree)[0]?.num ?? null);
+  };
+  // 두 보기의 막대 길이를 비교할 수 있게 같은 눈금을 쓴다
+  const maxEvidence = Math.max(1, ...[...c.agree, ...opposite].map((x) => x.evidence.length));
+  const agree = list.find((x) => x.num === selected);
   const conflict = c.conflict.find((x) => x.num === selected);
   const draw = result?.draw ?? null;
   const stateOf = (n: number) => (!draw ? 'plain' : draw.numbers.includes(n) ? 'hit' : 'miss');
@@ -559,12 +603,33 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
       {result && <ResultCompare r={result} labelOf={labelOf} />}
 
       <div className="grid grid-cols-2 items-start gap-4">
-        <Panel icon="agree" title={`일치하는 번호 ${c.agree.length}개`} right={<SortButtons sort={sort} onChange={changeSort} />}>
-          {!!c.size && c.agree.length < c.size && (
+        <Panel
+          icon={flipped ? 'conflict' : 'agree'}
+          title={`${flipped ? '근거가 적은' : '일치하는'} 번호 ${list.length}개`}
+          right={<SortButtons sort={sort} onChange={changeSort} opposite={flipped} />}
+        >
+          {opposite.length > 0 && (
+            <div className="mb-3 flex items-center gap-1.5" role="group" aria-label="번호 보기">
+              <ChoiceButton selected={!flipped} onClick={() => changeView(false)}>
+                일치
+              </ChoiceButton>
+              <ChoiceButton selected={flipped} onClick={() => changeView(true)}>
+                반대로
+              </ChoiceButton>
+              <span className="ml-1.5 text-[13px] text-muted-foreground">
+                {!flipped
+                  ? '지표 여러 개가 함께 가리킨 번호'
+                  : draw
+                    ? `${list.filter((x) => draw.numbers.includes(x.num)).length}개 적중 (무작위 기대 ${Math.round(((list.length * 6) / 45) * 100) / 100}개)`
+                    : 'AI가 고르지 않은, 가리킨 지표가 적은 번호'}
+              </span>
+            </div>
+          )}
+          {!!c.size && list.length < c.size && (
             <p className="mb-2 text-[13px] text-muted-foreground">조건에 맞는 번호가 고른 {c.size}개보다 적습니다</p>
           )}
           <div className="-mx-2 -mb-2">
-            {sortAgree(c.agree, sort).map((x) => (
+            {sortAgree(list, sort).map((x) => (
               <button
                 key={x.num}
                 type="button"
@@ -596,10 +661,12 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
                   <Ball n={selected} size="lg" />
                   <h2 className="text-[15px] font-semibold">
                     <TitleIcon name={agree ? 'evidence' : 'conflict'} />
-                    {agree ? `근거 ${agree.evidence.length}개가 일치` : '의견이 엇갈림'}
+                    {!agree ? '의견이 엇갈림' : flipped ? `근거 ${agree.evidence.length}개뿐` : `근거 ${agree.evidence.length}개가 일치`}
                   </h2>
                 </div>
-                <p className="mb-3 select-text text-sm leading-relaxed">{(agree ?? conflict)?.reason}</p>
+                <p className="mb-3 select-text text-sm leading-relaxed">
+                  {agree && flipped ? '가리킨 지표가 적어 AI가 고르지 않은 번호입니다.' : (agree ?? conflict)?.reason}
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {agree?.evidence.map((id) => <Chip key={id}>{labelOf(id)}</Chip>)}
                   {conflict?.support.map((id) => (
@@ -663,7 +730,15 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
         </div>
       </div>
 
-      <ComboMaker analysis={a} draw={draw} />
+      {/* 보기를 오가도 만들어 둔 조합이 남게 둘 다 그려 두고 하나만 보인다 */}
+      <div hidden={flipped}>
+        <ComboMaker analysis={a} draw={draw} numbers={c.agree.map((x) => x.num)} />
+      </div>
+      {opposite.length > 0 && (
+        <div hidden={!flipped}>
+          <ComboMaker analysis={a} draw={draw} numbers={opposite.map((x) => x.num)} opposite />
+        </div>
+      )}
     </div>
   );
 }
@@ -854,7 +929,7 @@ export function DeepAnalysisView() {
       )}
       {(error || data.job.error) && <p className="text-[13px] text-destructive">{error || data.job.error}</p>}
 
-      {a && <Result key={a.id} a={a} result={data.result} labelOf={(id) => labels.get(id) ?? id} nameOf={nameOf} />}
+      {a && <Result key={a.id} a={a} result={data.result} opposite={data.opposite ?? []} labelOf={(id) => labels.get(id) ?? id} nameOf={nameOf} />}
 
       <p className="text-xs text-muted-foreground">
         추첨은 매 회차 독립적입니다. 이 분석은 자료를 정리해 줄 뿐, 당첨 확률을 높이지는 않습니다.

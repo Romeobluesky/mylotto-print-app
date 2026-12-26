@@ -495,6 +495,8 @@ export interface WinspotDeepResponse {
   analysis: WinspotDeepAnalysis | null;
   /** 추첨이 끝난 회차를 분석했을 때만 온다 */
   result: WinspotDeepResult | null;
+  /** 반대로 보기: AI 가 고르지 않은 번호 중 근거가 적은 순 (예전 서버는 보내지 않는다) */
+  opposite?: { num: number; evidence: string[] }[] | null;
   history: { inning: number; practice: boolean; size: number; hits: number; expected: number }[];
   aiReady: boolean;
   categories: WinspotCategory[];
