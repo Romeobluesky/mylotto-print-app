@@ -677,9 +677,9 @@ function OverlapCard({ hotcool, special }: { hotcool: Section<WinspotHotCool>; s
 /* ── 화면 ── */
 
 const TABS = [
+  { key: 'ai', label: 'AI 비서', icon: Bot },
   { key: 'briefing', label: '브리핑', icon: Newspaper },
   { key: 'deep', label: '심층 분석', icon: Layers },
-  { key: 'ai', label: 'AI 비서', icon: Bot },
   { key: 'review', label: '복기', icon: History },
 ] as const;
 
