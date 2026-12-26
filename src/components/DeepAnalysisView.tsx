@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { notifyUsageChanged } from './UsageBadge';
-import { Ball, BallRow, Chip, ChoiceButton, Panel, Traits } from './analysis/ui';
+import { Ball, BallRow, Cell, Chip, ChoiceButton, DataTable, Panel, RowHead, Traits } from './analysis/ui';
 
 /**
  * 심층 분석
@@ -578,8 +578,9 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
           </div>
         </Panel>
 
-        <div className="sticky top-16 space-y-4">
-          <section className="min-h-[168px] rounded-xl border bg-card p-5" aria-live="polite">
+        {/* 읽은 점은 왼쪽 카드 하단까지 채우고, 넘는 만큼은 표 안에서 스크롤한다 */}
+        <div className={cn('sticky top-16 flex flex-col gap-4', c.notes.length > 0 && 'self-stretch')}>
+          <section className="min-h-[168px] shrink-0 rounded-xl border bg-card p-5" aria-live="polite">
             {(agree || conflict) && selected !== null && (
               <>
                 <div className="mb-3 flex items-center gap-3">
@@ -605,7 +606,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
           </section>
 
           {c.conflict.length > 0 && (
-            <Panel title={`엇갈리는 번호 ${c.conflict.length}개`} subtitle="조합에는 넣지 않습니다">
+            <Panel className="shrink-0" title={`엇갈리는 번호 ${c.conflict.length}개`} subtitle="조합에는 넣지 않습니다">
               <div className="flex flex-wrap gap-3">
                 {[...c.conflict].sort((p, q) => p.num - q.num).map((x) => (
                   <button
@@ -627,20 +628,22 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
           )}
 
           {c.notes.length > 0 && (
-            <details className="group rounded-xl border bg-card px-5 py-4">
-              <summary className="flex cursor-pointer list-none items-center text-[15px] font-semibold">
-                카테고리별로 읽은 점
-                <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
-              </summary>
-              <dl className="mt-3 space-y-2.5 text-[13px] leading-relaxed">
+            <section className="flex min-h-[140px] flex-[1_1_0px] flex-col rounded-xl border bg-card p-5">
+              <h2 className="mb-3 shrink-0 text-[15px] font-semibold">카테고리별로 읽은 점</h2>
+              <DataTable
+                head={['카테고리', '읽은 점']}
+                className="min-h-0 overflow-y-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-card"
+              >
                 {c.notes.map((n, i) => (
-                  <div key={i} className="grid grid-cols-[84px_1fr] gap-3">
-                    <dt className="font-medium">{nameOf(n.category)}</dt>
-                    <dd className="select-text text-muted-foreground">{n.note}</dd>
-                  </div>
+                  <tr key={i}>
+                    <RowHead>{nameOf(n.category)}</RowHead>
+                    <Cell left className="select-text leading-relaxed text-muted-foreground">
+                      {n.note}
+                    </Cell>
+                  </tr>
                 ))}
-              </dl>
-            </details>
+              </DataTable>
+            </section>
           )}
         </div>
       </div>
