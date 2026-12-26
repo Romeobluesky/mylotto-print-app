@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -178,14 +179,17 @@ export function SettingsView() {
       {/* 좌측 사이드 패널 */}
       <aside className="flex h-full w-[300px] shrink-0 flex-col border-r bg-card">
         <div className="border-b px-4 py-2.5">
-          <h1 className="text-[13px] font-semibold tracking-tight">인쇄 설정</h1>
+          <h1 className="text-[13px] font-semibold tracking-tight">
+            <TitleIcon name="settings" />
+            인쇄 설정
+          </h1>
           <p className="mt-0.5 text-[10px] text-muted-foreground">
             로또 6/45 마킹 용지
           </p>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
-          <Section title="프린터">
+          <Section icon="print" title="프린터">
             <Select value={draft.printer} onValueChange={(v) => patch({ printer: v })}>
               <SelectTrigger className="h-7 text-xs">
                 <SelectValue
@@ -203,7 +207,7 @@ export function SettingsView() {
             </Select>
           </Section>
 
-          <Section title="찍히는 점 크기">
+          <Section icon="dot" title="찍히는 점 크기">
             <div className="grid grid-cols-2 gap-2">
               <LabeledNumber
                 label="가로"
@@ -223,6 +227,7 @@ export function SettingsView() {
           </Section>
 
           <Section
+            icon="move"
             title="각 게임 위치 조정"
             action={
               <button
@@ -258,6 +263,7 @@ export function SettingsView() {
           </Section>
 
           <Section
+            icon="spacing"
             title="각 게임 간격 미세 조정"
             action={
               <button
@@ -292,7 +298,7 @@ export function SettingsView() {
             </p>
           </Section>
 
-          <Section title="용지 길이 (긴 쪽)">
+          <Section icon="ruler" title="용지 길이 (긴 쪽)">
             <div className="grid grid-cols-[28px_1fr] items-center gap-1.5">
               <Label className="text-[11px] text-muted-foreground">길이</Label>
               <div className="flex items-center gap-0.5">
@@ -334,7 +340,7 @@ export function SettingsView() {
             </p>
           </Section>
 
-          <Section title="전체 마크 위치 보정 (공통)">
+          <Section icon="shift" title="전체 마크 위치 보정 (공통)">
             <div className="grid grid-cols-[28px_1fr] items-center gap-1.5">
               <Label className="text-[11px] text-muted-foreground">위치</Label>
               <div className="flex items-center gap-0.5">
@@ -376,7 +382,7 @@ export function SettingsView() {
             </p>
           </Section>
 
-          <Section title="자동/반자동 표시 위치">
+          <Section icon="label" title="자동/반자동 표시 위치">
             <div className="grid grid-cols-[28px_1fr] items-center gap-1.5">
               <Label className="text-[11px] text-muted-foreground">세로</Label>
               <div className="flex items-center gap-0.5">
@@ -455,7 +461,10 @@ export function SettingsView() {
       {/* 우측 프리뷰 */}
       <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
         <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-[12px] font-medium text-foreground">미리보기</h2>
+          <h2 className="text-[12px] font-medium text-foreground">
+            <TitleIcon name="preview" />
+            미리보기
+          </h2>
           <span className="text-[10px] text-muted-foreground">
             왼쪽에서 게임 위에 마우스를 올리면 해당 게임만 진하게 표시됩니다
           </span>
@@ -487,7 +496,7 @@ export function SettingsView() {
 function HelpPanel() {
   return (
     <div className="mt-4 space-y-3">
-      <HelpCard title="처음 사용한다면" tone="default">
+      <HelpCard icon="help" title="처음 사용한다면" tone="default">
         <ol className="ml-3 list-decimal space-y-1 text-[11px] leading-relaxed">
           <li>아래 <strong className="text-foreground">‘시험 인쇄’</strong> 를 눌러 1장 출력.</li>
           <li>실제 OMR 용지에 검은 점이 셀(타원) 안에 정확히 들어갔는지 확인.</li>
@@ -496,7 +505,7 @@ function HelpPanel() {
         </ol>
       </HelpCard>
 
-      <HelpCard title="자주 발생하는 문제 해결" tone="warning">
+      <HelpCard icon="fix" title="자주 발생하는 문제 해결" tone="warning">
         <dl className="space-y-2 text-[11px] leading-relaxed">
           <div>
             <dt className="font-semibold text-foreground">5개 게임 전부 같은 방향으로 어긋났다</dt>
@@ -517,7 +526,7 @@ function HelpPanel() {
         </dl>
       </HelpCard>
 
-      <HelpCard title="조정값 의미 한눈에" tone="default">
+      <HelpCard icon="guide" title="조정값 의미 한눈에" tone="default">
         <ul className="ml-3 list-disc space-y-1 text-[11px] leading-relaxed">
           <li>모든 숫자 입력의 단위는 <strong className="text-foreground">0.1mm</strong> (값 1 = 0.1mm).</li>
           <li><strong>+</strong> = 오른쪽/아래로, <strong>−</strong> = 왼쪽/위로 (미리보기 기준).</li>
@@ -529,10 +538,12 @@ function HelpPanel() {
 }
 
 function HelpCard({
+  icon,
   title,
   tone,
   children,
 }: {
+  icon: TitleIconName;
   title: string;
   tone: 'default' | 'warning';
   children: React.ReactNode;
@@ -550,6 +561,7 @@ function HelpCard({
           tone === 'warning' ? 'text-amber-300' : 'text-muted-foreground',
         )}
       >
+        <TitleIcon name={icon} className={tone === 'warning' ? 'text-inherit' : undefined} />
         {title}
       </h3>
       <div className="text-[11px] text-foreground/85">{children}</div>
@@ -558,10 +570,12 @@ function HelpCard({
 }
 
 function Section({
+  icon,
   title,
   action,
   children,
 }: {
+  icon: TitleIconName;
   title: string;
   action?: React.ReactNode;
   children: React.ReactNode;
@@ -570,6 +584,7 @@ function Section({
     <section className="mb-4 last:mb-0">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">
+          <TitleIcon name={icon} />
           {title}
         </span>
         {action}

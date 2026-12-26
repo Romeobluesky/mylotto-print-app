@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Loader2, Printer, RefreshCw, Sparkles, Target, Trophy } from 'lucide-react';
+import { ChevronDown, Loader2, RefreshCw, Trophy } from 'lucide-react';
 import type { WinspotPastRound, WinspotPastRounds, WinspotReview, WinspotReviewCombo, WinspotReviewRound } from '@shared/index';
 import { Button } from '@/components/ui/button';
 import { ipc } from '@/ipc/client';
+import { TitleIcon } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
 import { Ball, Cell, Chip, DataTable, INDICATOR_CARD, IndicatorTitle, Panel, RowHead, Traits } from './analysis/ui';
 import { CategoryReviewCard } from './CategoryReviewCard';
@@ -256,7 +257,7 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
     <>
       {r.ai && (
         <Section
-          icon={<Sparkles className="h-3.5 w-3.5 text-muted-foreground" />}
+          icon={<TitleIcon name="ai" className="mr-0" />}
           title={`AI 유력수 ${r.ai.numbers.length}개`}
           right={
             r.ai.hitCount !== null ? (
@@ -299,7 +300,7 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
 
       {picked.length > 0 && (
         <Section
-          icon={<Target className="h-3.5 w-3.5 text-muted-foreground" />}
+          icon={<TitleIcon name="pick" className="mr-0" />}
           title={`최종 조합 ${picked.length}개`}
           summary={summaryOf(r.picks)}
         >
@@ -322,7 +323,7 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
 
       {printed.length > 0 && (
         <Section
-          icon={<Printer className="h-3.5 w-3.5 text-muted-foreground" />}
+          icon={<TitleIcon name="print" className="mr-0" />}
           title={`실제 인쇄 ${printed.length}개`}
           summary={summaryOf(r.prints)}
         >
@@ -397,7 +398,7 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
               <RowHead>{label}</RowHead>
               {data.oddeven.map((p) => (
                 <Cell key={p.position} title={`${p.position}자리 예측 ${p[value]} ${p[hit] ? '적중' : '빗나감'}`}>
-                  <span className={cn('inline-flex', !p[hit] && 'opacity-30 grayscale')}>
+                  <span className={cn('inline-flex align-middle', !p[hit] && 'opacity-30 grayscale')}>
                     <Traits value={p[value]} />
                   </span>
                 </Cell>
@@ -418,7 +419,10 @@ function RoundCard({ round, record }: { round: WinspotPastRound; record?: Winspo
     <article className="overflow-hidden rounded-xl border bg-card">
       <header className="flex flex-wrap items-center gap-5 px-5 py-4">
         <div className="min-w-[76px]">
-          <h2 className="text-lg font-semibold leading-none">{round.inning}회</h2>
+          <h2 className="text-lg font-semibold leading-none">
+            <TitleIcon name="round" />
+            {round.inning}회
+          </h2>
           <div className="mt-1 text-xs text-muted-foreground">{round.date}</div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -455,7 +459,10 @@ function PendingCard({ r }: { r: WinspotReviewRound }) {
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <h2 className="text-[15px] font-semibold">{r.inning}회</h2>
+        <h2 className="text-[15px] font-semibold">
+          <TitleIcon name="round" />
+          {r.inning}회
+        </h2>
         <Chip tone="accent">추첨 전</Chip>
         <span className="text-[13px] text-muted-foreground">{parts.join(' · ')}</span>
         <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
@@ -532,7 +539,7 @@ export function ReviewView() {
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <Panel title="AI 유력수 평균 적중">
+        <Panel icon="average" title="AI 유력수 평균 적중">
           {ai ? (
             <>
               <CompareTable
@@ -552,7 +559,7 @@ export function ReviewView() {
           )}
         </Panel>
 
-        <Panel title="조합 당첨">
+        <Panel icon="draw" title="조합 당첨">
           <PrizeTable
             rows={[
               { label: '최종 조합', s: summary.picks },
@@ -561,7 +568,7 @@ export function ReviewView() {
           />
         </Panel>
 
-        <Panel title="회차별 AI 적중 흐름">
+        <Panel icon="flow" title="회차별 AI 적중 흐름">
           <TrendChart rounds={data.rounds} />
         </Panel>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { WinspotCategoryReview } from '@shared/index';
 import { ipc } from '@/ipc/client';
+import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
 import { Cell, DataTable, RowHead } from './analysis/ui';
 
@@ -35,10 +36,13 @@ function DeviationBar({ r }: { r: Row }) {
   );
 }
 
-function Rows({ title, note, rows, unit }: { title: string; note: string; rows: Row[]; unit: string }) {
+function Rows({ icon, title, note, rows, unit }: { icon: TitleIconName; title: string; note: string; rows: Row[]; unit: string }) {
   return (
     <div>
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="text-sm font-medium">
+        <TitleIcon name={icon} />
+        {title}
+      </h3>
       <p className="mb-2 mt-0.5 text-xs text-muted-foreground">{note}</p>
       <DataTable head={['항목', '기대와의 차이', '실제', '기대']}>
         {rows.map((r) => (
@@ -97,7 +101,10 @@ export function CategoryReviewCard() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <h2 className="shrink-0 text-[15px] font-semibold">카테고리별 성적</h2>
+        <h2 className="shrink-0 text-[15px] font-semibold">
+          <TitleIcon name="category" />
+          카테고리별 성적
+        </h2>
         <span className={cn('text-[13px]', error ? 'text-destructive' : 'text-muted-foreground')}>{error || summary}</span>
         <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
@@ -105,12 +112,14 @@ export function CategoryReviewCard() {
         <div className="space-y-4 px-5 pb-5">
           <div className="grid grid-cols-2 items-start gap-5">
             <Rows
+              icon="numbers"
               title="번호 카테고리"
               note="그 카테고리 번호 중 실제로 나온 개수 / 무작위 기대"
               rows={data.rows.filter((r) => r.type === 'numbers')}
               unit="개"
             />
             <Rows
+              icon="range"
               title="조합 카테고리"
               note="추천 범위 안에 당첨번호가 들어온 비율 / 무작위 기대"
               rows={data.rows.filter((r) => r.type === 'range')}

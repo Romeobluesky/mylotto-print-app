@@ -14,6 +14,7 @@ import type {
   WinspotSpecial,
   WinspotUsage,
 } from '@shared/index';
+import { TitleIcon } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,7 @@ import { ConversationSidebar } from './ConversationSidebar';
 import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
 import { FOCUS_CLASS, useNumberFocus } from './analysis/number-focus';
-import { Ball, Chip, ChoiceButton, Traits, ballClass } from './analysis/ui';
+import { Ball, Cell, Chip, ChoiceButton, CountPicker, HelpTip, MAX_COMBOS, RowHead, Traits, ballClass, parseCount } from './analysis/ui';
 
 /**
  * AI 분석 비서 화면 (2단계)
@@ -89,15 +90,18 @@ function rulesFor(mode: RuleMode, oddeven: WinspotOddEven | null): PositionRule[
 /** 자리별 예측 한 줄. 지금 조건으로 쓰지 않는 줄은 흐리게 보여 준다 */
 function PatternRow({ label, values, applied }: { label: string; values: string[]; applied: boolean }) {
   return (
-    <div className={cn('flex items-center gap-2', !applied && 'opacity-40')}>
-      <span className="w-7">{label}</span>
-      <span className="flex gap-1.5">
-        {values.map((v, i) => (
-          <Traits key={i} value={v} />
-        ))}
-      </span>
-      {!applied && <span>참고 (적용 안 함)</span>}
-    </div>
+    <tr className={cn(!applied && 'opacity-40')}>
+      <RowHead className="py-1">
+        {label}
+      </RowHead>
+      {values.map((v, i) => (
+        <Cell key={i} className="px-1 py-1">
+          <div className="flex justify-center">
+            <Traits value={v} />
+          </div>
+        </Cell>
+      ))}
+    </tr>
   );
 }
 
@@ -173,42 +177,40 @@ function IndicatorPicker({
 
   if (options.length === 0) return null;
   return (
-    <div className="mb-4 space-y-2 rounded-lg bg-muted/50 p-3">
-      <div className="text-[13px] font-medium">통계지표로 채우기</div>
-      <select
-        value={source}
-        onChange={(e) => setSource(e.target.value)}
-        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px]"
-      >
-        <option value="">선택 안 함</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <div className="flex items-center gap-1.5 text-xs">
+    <div className="mb-3 space-y-2 rounded-lg bg-muted/50 p-3">
+      <div className="relative flex items-center gap-1.5">
+        <span className="text-[13px] font-medium">통계지표로 채우기</span>
+        <HelpTip label="통계지표로 채우기">
+          <p>고른 지표의 번호를 번호판에 한 번에 올립니다.</p>
+          <p>고정수 중심은 그 중심의 점수가 강한 순(HOT 높은 순, COOL 낮은 순)으로 뽑습니다.</p>
+        </HelpTip>
         {isPreset && (
-          <>
-            <span className="text-muted-foreground">HOT</span>
-            <Input value={hotN} onChange={(e) => setHotN(e.target.value)} className="h-6 w-10 px-1 text-[13px]" />
-            <span className="text-muted-foreground">COOL</span>
-            <Input value={coolN} onChange={(e) => setCoolN(e.target.value)} className="h-6 w-10 px-1 text-[13px]" />
-          </>
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+            HOT
+            <Input value={hotN} onChange={(e) => setHotN(e.target.value)} aria-label="HOT 개수" className="h-5 w-9 px-1 text-center text-xs text-foreground" />
+            COOL
+            <Input value={coolN} onChange={(e) => setCoolN(e.target.value)} aria-label="COOL 개수" className="h-5 w-9 px-1 text-center text-xs text-foreground" />
+          </span>
         )}
-        <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto h-7 px-2.5 text-xs"
-          onClick={apply}
-          disabled={!source}
+      </div>
+      <div className="flex gap-1.5">
+        <select
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          aria-label="통계지표"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[13px]"
         >
+          <option value="">선택 안 함</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Button size="sm" variant="outline" className="h-8 shrink-0 px-2.5 text-xs" onClick={apply} disabled={!source}>
           번호판에 올리기
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        고정수 중심은 그 중심의 점수가 강한 순(HOT 높은 순, COOL 낮은 순)으로 뽑습니다.
-      </p>
     </div>
   );
 }
@@ -492,8 +494,8 @@ export function AiAssistant({
     setGenError('');
     if (pool.length === 0) return setGenError('번호판에서 번호를 골라 주세요.');
     if (pool.length < 6) return addSemiAuto();
-    const n = Number(count);
-    if (!Number.isInteger(n) || n < 1 || n > 50) return setGenError('조합 수는 1~50 사이로 입력해 주세요.');
+    const n = parseCount(count);
+    if (n === null) return setGenError(`조합 수는 1~${MAX_COMBOS} 사이로 입력해 주세요.`);
     setGenerating(true);
     const r = await ipc.winspotGenerate({ pool, fixed, count: n, positionRules: rulesFor(ruleMode, oddeven) });
     setGenerating(false);
@@ -736,10 +738,17 @@ export function AiAssistant({
 
       {/* ── 번호판 · 조합 ── */}
       <aside className="flex min-h-0 flex-col bg-card">
-        <ScrollRing className="flex-1" contentClassName="flex flex-col p-5">
-        <div className="mb-2 flex items-baseline justify-between">
-          <h3 className="text-[15px] font-semibold">번호판</h3>
-          <span className="text-xs text-muted-foreground">
+        <ScrollRing className="flex-1" contentClassName="flex h-full min-h-min flex-col px-5 py-4 [&>*]:shrink-0">
+        <div className="relative mb-2 flex items-center gap-1.5">
+          <h3 className="text-[15px] font-semibold">
+            <TitleIcon name="board" />
+            번호판
+          </h3>
+          <HelpTip label="번호판">
+            <p>번호를 누를 때마다 풀에 넣기 → 고정 → 빼기로 바뀝니다. 흰 테두리가 고정한 번호입니다.</p>
+            <p>AI가 제안한 번호에 마우스를 올리면 근거가 보입니다.</p>
+          </HelpTip>
+          <span className="ml-auto text-xs text-muted-foreground">
             풀 {pool.length}개{fixed.length ? ` · 고정 ${fixed.length}` : ''}
             {pool.length > 0 && (
               <span className="ml-1">
@@ -771,7 +780,7 @@ export function AiAssistant({
                 onClick={() => toggleCell(n)}
                 title={reasonOf.get(n) ?? undefined}
                 className={cn(
-                  'relative flex h-8 items-center justify-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-semibold tabular-nums',
+                  'relative flex h-7 items-center justify-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-semibold tabular-nums',
                   st === 'none' && 'bg-muted text-muted-foreground hover:bg-muted/70',
                   st !== 'none' && ballClass(n),
                   st === 'fixed' && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
@@ -783,15 +792,16 @@ export function AiAssistant({
               </button>
             );
           })}
+          {pool.length > 0 && (
+            <button
+              type="button"
+              className="col-span-4 self-center justify-self-end text-xs text-muted-foreground underline hover:text-foreground"
+              onClick={() => setCells({})}
+            >
+              번호판 비우기
+            </button>
+          )}
         </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          클릭: 풀에 넣기 → 고정 → 빼기. AI 가 제안한 번호에 마우스를 올리면 근거가 보입니다.
-        </p>
-        {pool.length > 0 && (
-          <button type="button" className="mt-1 self-start text-xs text-muted-foreground underline" onClick={() => setCells({})}>
-            번호판 비우기
-          </button>
-        )}
 
         {proposal && proposal.replaced.length > 0 && (
           <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs">
@@ -804,64 +814,99 @@ export function AiAssistant({
           </div>
         )}
 
-        <div className="mt-4 space-y-2 border-t pt-3">
-          <h3 className="text-[15px] font-semibold">조합 생성</h3>
-          <div className="flex items-center gap-2 text-[13px]">
-            <span className="w-16 text-muted-foreground">조합 수</span>
-            <Input value={count} onChange={(e) => setCount(e.target.value)} className="h-7 w-16 text-[13px]" />
+        <div className="mt-3 space-y-2 border-t pt-3">
+          <div className="relative flex items-center gap-1.5">
+            <h3 className="text-[15px] font-semibold">
+              <TitleIcon name="combo" />
+              조합 생성
+            </h3>
+            <HelpTip label="조합 생성">
+              <p>조합 수는 1~{MAX_COMBOS} 사이로 직접 넣거나 버튼으로 고릅니다.</p>
+              <p>홀짝추세를 쓰면 아래 자리별 패턴에 맞는 조합만 만듭니다. 흐린 줄은 적용하지 않는 패턴입니다.</p>
+              <p>고른 번호가 6개보다 적으면 누를 때마다 반자동 조합을 1개씩 더하고, 조합 수와 홀짝추세는 쓰지 않습니다.</p>
+            </HelpTip>
           </div>
-          <div className="flex items-center gap-2 text-[13px]">
-            <span className="w-16 text-muted-foreground">홀짝추세</span>
-            {(
-              [
-                ['off', '안 씀'],
-                ['oddeven', '홀짝만'],
-                ['lowhigh', '저고만'],
-                ['full', '홀짝+저고'],
-              ] as [RuleMode, string][]
-            ).map(([k, label]) => (
-              <ChoiceButton
-                key={k}
-                selected={ruleMode === k}
-                onClick={() => setRuleMode(k)}
-                disabled={k !== 'off' && !oddeven}
-                className="px-2 py-0.5 text-xs"
-              >
-                {label}
-              </ChoiceButton>
-            ))}
+          <div className="overflow-hidden rounded-lg border">
+            {/* 홀짝추세를 바꿔도 칸이 움직이지 않게 너비를 고정한다 */}
+            <table className="w-full table-fixed border-collapse text-[13px]">
+              <colgroup>
+                <col className="w-[76px]" />
+                <col span={6} />
+              </colgroup>
+              <tbody className="divide-y">
+                <tr>
+                  <RowHead className="py-1.5">조합 수</RowHead>
+                  <Cell left colSpan={6} className="px-2 py-1.5">
+                    <CountPicker value={count} onChange={setCount} />
+                  </Cell>
+                </tr>
+                <tr>
+                  <RowHead className="py-1.5">홀짝추세</RowHead>
+                  <Cell left colSpan={6} className="px-2 py-1.5">
+                    <div className="flex flex-wrap gap-1">
+                      {(
+                        [
+                          ['off', '안 씀'],
+                          ['oddeven', '홀짝만'],
+                          ['lowhigh', '저고만'],
+                          ['full', '홀짝+저고'],
+                        ] as [RuleMode, string][]
+                      ).map(([k, label]) => (
+                        <ChoiceButton
+                          key={k}
+                          selected={ruleMode === k}
+                          onClick={() => setRuleMode(k)}
+                          disabled={k !== 'off' && !oddeven}
+                          className="px-1.5 py-0.5 text-xs"
+                        >
+                          {label}
+                        </ChoiceButton>
+                      ))}
+                    </div>
+                  </Cell>
+                </tr>
+                {oddeven && (
+                  <>
+                    <tr className="bg-muted/70 text-xs text-muted-foreground">
+                      <th scope="row" className="px-3 py-1 text-left font-medium">
+                        자리
+                      </th>
+                      {oddeven.positions.map((p) => (
+                        <th key={p.position} scope="col" className="border-l py-1 font-medium">
+                          {p.position}
+                        </th>
+                      ))}
+                    </tr>
+                    <PatternRow
+                      label="홀짝"
+                      values={oddeven.positions.map((p) => p.prediction.oddEven)}
+                      applied={ruleMode === 'oddeven' || ruleMode === 'full'}
+                    />
+                    <PatternRow
+                      label="저고"
+                      values={oddeven.positions.map((p) => p.prediction.lowHigh)}
+                      applied={ruleMode === 'lowhigh' || ruleMode === 'full'}
+                    />
+                  </>
+                )}
+              </tbody>
+            </table>
           </div>
-          {oddeven && ruleMode !== 'off' && (
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <div>적용 패턴 (1~6번째 자리)</div>
-              <PatternRow
-                label="홀짝"
-                values={oddeven.positions.map((p) => p.prediction.oddEven)}
-                applied={ruleMode !== 'lowhigh'}
-              />
-              <PatternRow
-                label="저고"
-                values={oddeven.positions.map((p) => p.prediction.lowHigh)}
-                applied={ruleMode !== 'oddeven'}
-              />
-            </div>
-          )}
           <Button size="sm" className="h-8 w-full gap-1.5" onClick={() => void generate()} disabled={generating || pool.length === 0}>
             {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-            번호판으로 조합 만들기
+            {pool.length > 0 && pool.length < 6 ? `고른 ${pool.length}개로 반자동 조합 1개 추가` : '번호판으로 조합 만들기'}
           </Button>
-          {pool.length > 0 && pool.length < 6 && (
-            <p className="text-xs text-muted-foreground">
-              누를 때마다 고른 {pool.length}개로 반자동 조합 1개를 목록에 더합니다. 같은 번호도 여러 번 넣을 수 있습니다. 조합 수와 홀짝추세는 적용하지 않습니다.
-            </p>
-          )}
           {genError && <p className="text-[13px] text-destructive">{genError}</p>}
         </div>
 
         {result && (
-          <div className="mt-4 space-y-2 border-t pt-3">
+          // 목록만 남은 높이 안에서 스크롤해, 아래 버튼이 늘 보이게 한다
+          <div className="mt-3 flex flex-[1_1_0px] flex-col gap-2 border-t pt-3 [&>*]:shrink-0">
             <div className="flex items-baseline justify-between">
-              <h3 className="text-[15px] font-semibold">생성 결과</h3>
+              <h3 className="text-[15px] font-semibold">
+                <TitleIcon name="list" />
+                생성 결과
+              </h3>
               <span className="text-xs text-muted-foreground">
                 {result.totalCombinations > 0 &&
                   `${result.totalCombinations.toLocaleString()}개 중 ${result.passedCount.toLocaleString()}개 통과`}
@@ -889,7 +934,10 @@ export function AiAssistant({
                 조건을 통과한 조합이 없습니다. 홀짝추세를 완화하거나 풀을 늘려 보세요.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div
+                className="-mx-1 max-h-max flex-[1_1_0px] space-y-2 overflow-y-auto p-1"
+                style={{ minHeight: Math.min(112, result.combinations.length * 32) }}
+              >
                 {result.combinations.map((c, i) => (
                   <label key={i} className="flex cursor-pointer items-center gap-2">
                     <Checkbox

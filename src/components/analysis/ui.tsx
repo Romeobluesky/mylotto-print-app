@@ -1,4 +1,6 @@
-import { BarChart3, Pin, TrendingUp } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
 import { FOCUS_CLASS, useNumberFocus } from './number-focus';
 
@@ -121,12 +123,14 @@ export function Cell({ left = false, className, ...props }: React.TdHTMLAttribut
 /* ── 카드 ── */
 
 export function Panel({
+  icon,
   title,
   subtitle,
   right,
   children,
   className,
 }: {
+  icon?: TitleIconName;
   title?: string;
   subtitle?: string;
   right?: React.ReactNode;
@@ -137,7 +141,10 @@ export function Panel({
     <section className={cn('rounded-xl border bg-card p-5', className)}>
       {title && (
         <header className="mb-3.5 flex items-baseline gap-2">
-          <h2 className="shrink-0 text-[15px] font-semibold">{title}</h2>
+          <h2 className="shrink-0 text-[15px] font-semibold">
+            {icon && <TitleIcon name={icon} />}
+            {title}
+          </h2>
           {subtitle && <span className="text-[13px] text-muted-foreground">{subtitle}</span>}
           {right && <div className="ml-auto shrink-0">{right}</div>}
         </header>
@@ -150,20 +157,20 @@ export function Panel({
 /* ── 주력 지표 카드 (브리핑 · 복기에서 같은 모양) ── */
 
 const INDICATORS = {
-  hotcool: { title: '고정수 분석', icon: Pin },
-  special: { title: '통계 A / B / C', icon: BarChart3 },
-  oddeven: { title: '홀짝추세', icon: TrendingUp },
+  hotcool: { title: '고정수 분석' },
+  special: { title: '통계 A / B / C' },
+  oddeven: { title: '홀짝추세' },
 };
 export type IndicatorKey = keyof typeof INDICATORS;
 
 export const INDICATOR_CARD = 'rounded-xl border bg-background/50 p-4';
 
 export function IndicatorTitle({ indicator, right }: { indicator: IndicatorKey; right?: React.ReactNode }) {
-  const { title, icon: Icon } = INDICATORS[indicator];
+  const { title } = INDICATORS[indicator];
   return (
     <h3 className="flex items-center gap-2.5 text-[15px] font-semibold">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-[#bdbbff]">
-        <Icon className="h-4 w-4" aria-hidden />
+        <TitleIcon name={indicator} className="mr-0 h-[18px] w-[18px] text-inherit" />
       </span>
       <span className="whitespace-nowrap">{title}</span>
       {right && <span className="ml-auto text-[13px] font-normal text-muted-foreground">{right}</span>}
@@ -195,7 +202,7 @@ export function Chip({ tone = 'neutral', className, ...props }: React.HTMLAttrib
 /** '홀', '저', '홀저' 처럼 붙은 글자를 한 글자씩 색 칸으로 보여 준다 */
 export function Traits({ value, vertical = false }: { value: string; vertical?: boolean }) {
   return (
-    <span className={cn('inline-flex gap-0.5', vertical && 'flex-col')}>
+    <span className={cn('inline-flex gap-0.5 align-middle', vertical && 'flex-col')}>
       {[...value].map((ch, i) => (
         <span
           key={i}
@@ -229,5 +236,98 @@ export function ChoiceButton({
       )}
       {...props}
     />
+  );
+}
+
+/* ── 물음표 풍선도움말 ── */
+
+/**
+ * 제목 옆 물음표. 누르면 바로 아래에 설명이 뜨고, 다시 누르거나 다른 곳을 누르거나 Esc 로 닫는다.
+ * 풍선은 가까운 relative 부모의 너비에 맞춰 뜨므로, 스크롤 영역에 잘리지 않는다
+ */
+export function HelpTip({ label, children }: { label: string; children: React.ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const bubble = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!button.current?.contains(t) && !bubble.current?.contains(t)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={`${label} 도움말`}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          open ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50 text-muted-foreground hover:border-primary hover:text-foreground',
+        )}
+      >
+        ?
+      </button>
+      {open && (
+        <div
+          ref={bubble}
+          id={id}
+          role="status"
+          className="absolute inset-x-0 top-full z-20 mt-1.5 select-text space-y-1 rounded-lg border bg-popover px-3 py-2.5 text-xs font-normal leading-relaxed text-popover-foreground shadow-lg shadow-black/50"
+        >
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── 조합 수: 직접 입력 + 간편 버튼 ── */
+
+export const MAX_COMBOS = 100;
+const QUICK_COUNTS = [20, 30, 50, 100];
+
+/** 1~100 사이 정수가 아니면 null */
+export function parseCount(value: string): number | null {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_COMBOS ? n : null;
+}
+
+export function CountPicker({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }) {
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1', className)} role="group" aria-label="조합 수">
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        inputMode="numeric"
+        aria-label="조합 수 직접 입력"
+        className="h-7 w-12 px-1 text-center text-[13px]"
+      />
+      {QUICK_COUNTS.map((n) => (
+        <ChoiceButton
+          key={n}
+          selected={value.trim() === String(n)}
+          onClick={() => onChange(String(n))}
+          aria-label={`${n}개`}
+          className="h-7 px-1.5 py-0 text-xs tabular-nums"
+        >
+          {n}
+        </ChoiceButton>
+      ))}
+    </div>
   );
 }

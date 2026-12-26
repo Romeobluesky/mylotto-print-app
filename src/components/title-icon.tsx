@@ -1,0 +1,108 @@
+import type { IconType } from 'react-icons';
+import {
+  MdAdjust,
+  MdAutoAwesome,
+  MdAutoFixHigh,
+  MdBarChart,
+  MdBookmark,
+  MdBuild,
+  MdCallSplit,
+  MdCategory,
+  MdCheckCircle,
+  MdChecklist,
+  MdCompareArrows,
+  MdControlCamera,
+  MdDns,
+  MdEmojiEvents,
+  MdEvent,
+  MdFactCheck,
+  MdFolderOpen,
+  MdFormatListNumbered,
+  MdForum,
+  MdGridView,
+  MdHelp,
+  MdHistory,
+  MdInsights,
+  MdJoinInner,
+  MdKeyboard,
+  MdLabel,
+  MdLightbulb,
+  MdLogin,
+  MdMenuBook,
+  MdNotes,
+  MdNumbers,
+  MdOpenWith,
+  MdPreview,
+  MdPrint,
+  MdPushPin,
+  MdRule,
+  MdSettings,
+  MdShowChart,
+  MdSpaceBar,
+  MdStraighten,
+  MdTrackChanges,
+  MdTrendingUp,
+  MdTune,
+  MdVisibility,
+} from 'react-icons/md';
+import { cn } from '@/lib/utils';
+
+/** 화면 제목에 붙는 Material 아이콘. 같은 뜻의 제목은 어느 화면에서나 같은 아이콘을 쓴다 */
+const ICONS = {
+  // 지표
+  hotcool: MdPushPin,
+  special: MdBarChart,
+  oddeven: MdTrendingUp,
+  overlap: MdJoinInner,
+  category: MdCategory,
+  numbers: MdNumbers,
+  range: MdTune,
+  // 회차 · 결과
+  ai: MdAutoAwesome,
+  draw: MdEmojiEvents,
+  round: MdEvent,
+  review: MdHistory,
+  average: MdTrackChanges,
+  flow: MdShowChart,
+  compare: MdCompareArrows,
+  // 심층 분석
+  headline: MdInsights,
+  agree: MdCheckCircle,
+  conflict: MdCallSplit,
+  evidence: MdFactCheck,
+  notes: MdNotes,
+  tip: MdLightbulb,
+  look: MdVisibility,
+  rule: MdRule,
+  checklist: MdChecklist,
+  // 조합 · 대화
+  board: MdGridView,
+  combo: MdAutoFixHigh,
+  list: MdFormatListNumbered,
+  pick: MdBookmark,
+  chat: MdForum,
+  // 인쇄 · 설정
+  print: MdPrint,
+  file: MdFolderOpen,
+  keyboard: MdKeyboard,
+  settings: MdSettings,
+  dot: MdAdjust,
+  move: MdOpenWith,
+  spacing: MdSpaceBar,
+  ruler: MdStraighten,
+  shift: MdControlCamera,
+  label: MdLabel,
+  preview: MdPreview,
+  help: MdHelp,
+  fix: MdBuild,
+  guide: MdMenuBook,
+  login: MdLogin,
+  server: MdDns,
+} satisfies Record<string, IconType>;
+export type TitleIconName = keyof typeof ICONS;
+
+/** 글자 크기를 따라가고 글줄에 맞춰 놓이므로, 제목 글자 바로 앞에 둔다 */
+export function TitleIcon({ name, className }: { name: TitleIconName; className?: string }) {
+  const Icon = ICONS[name];
+  return <Icon aria-hidden className={cn('mr-1.5 inline-block h-[1.2em] w-[1.2em] shrink-0 align-[-0.22em] text-primary', className)} />;
+}

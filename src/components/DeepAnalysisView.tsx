@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
 import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
+import { TitleIcon } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { notifyUsageChanged } from './UsageBadge';
-import { Ball, BallRow, Cell, Chip, ChoiceButton, DataTable, Panel, RowHead, Traits } from './analysis/ui';
+import { Ball, BallRow, Cell, Chip, ChoiceButton, CountPicker, DataTable, MAX_COMBOS, Panel, RowHead, Traits, parseCount } from './analysis/ui';
 
 /**
  * 심층 분석
@@ -62,7 +63,10 @@ function CategoryPicker({
   return (
     <div className="space-y-2">
       <div className="mb-3 grid grid-cols-[96px_1fr] items-start gap-2 border-b pb-3">
-        <span className="pt-1.5 text-[13px] font-medium">주력 지표</span>
+        <span className="pt-1.5 text-[13px] font-medium">
+          <TitleIcon name="hotcool" />
+          주력 지표
+        </span>
         <ul className="flex flex-wrap items-center gap-1.5">
           {MAIN_INDICATORS.map((m) => (
             <li
@@ -241,7 +245,7 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
   const checks = r.conditions.length + r.positions.length;
   const passed = [...r.conditions, ...r.positions].filter((c) => c.passed).length;
   return (
-    <Panel title="추첨 결과와 비교" subtitle={r.draw.date ?? undefined}>
+    <Panel icon="compare" title="추첨 결과와 비교" subtitle={r.draw.date ?? undefined}>
       <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
         <div className="flex items-center gap-1.5">
           {r.draw.numbers.map((n) => (
@@ -258,7 +262,10 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
 
       <div className="mt-5 grid grid-cols-2 gap-8 border-t pt-4">
         <div>
-          <h3 className="mb-2.5 text-sm font-semibold">당첨번호를 어떻게 봤나</h3>
+          <h3 className="mb-2.5 text-sm font-semibold">
+            <TitleIcon name="look" />
+            당첨번호를 어떻게 봤나
+          </h3>
           <ul className="space-y-2.5">
             {r.winners.map((w) => (
               <li key={w.num} className="flex items-start gap-3">
@@ -276,6 +283,7 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
 
         <div>
           <h3 className="mb-2.5 text-sm font-semibold">
+            <TitleIcon name="rule" />
             조건을 지켰나
             {checks > 0 && <span className="ml-2 text-[13px] font-normal text-muted-foreground">{checks}개 중 {passed}개 만족</span>}
           </h3>
@@ -308,6 +316,7 @@ function ResultCompare({ r, labelOf }: { r: WinspotDeepResult; labelOf: (id: str
 
       <details className="group mt-5 border-t pt-4">
         <summary className="flex cursor-pointer list-none items-center text-sm font-semibold">
+          <TitleIcon name="checklist" />
           지표별 적중
           <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
@@ -353,8 +362,8 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
   const generate = async () => {
     setError('');
     setMessage('');
-    const n = Number(count);
-    if (!Number.isInteger(n) || n < 1 || n > 50) return setError('조합 수는 1~50 사이로 입력해 주세요.');
+    const n = parseCount(count);
+    if (n === null) return setError(`조합 수는 1~${MAX_COMBOS} 사이로 입력해 주세요.`);
     setBusy(true);
     const r = await ipc.winspotGenerate({
       inning: analysis.inning,
@@ -381,7 +390,7 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
   const hitsOf = (nums: number[]) => nums.filter((n) => draw?.numbers.includes(n)).length;
 
   return (
-    <Panel title={draw ? '조합 만들어 비교하기' : '조합 만들기'} subtitle="쓰지 않을 조건은 끄세요">
+    <Panel icon="combo" title={draw ? '조합 만들어 비교하기' : '조합 만들기'} subtitle="쓰지 않을 조건은 끄세요">
       <div className="grid grid-cols-2 gap-x-8 gap-y-3">
         {c.conditions.map((x) => (
           <label key={x.kind} className="flex cursor-pointer items-start gap-2.5">
@@ -416,7 +425,7 @@ function ComboMaker({ analysis, draw }: { analysis: WinspotDeepAnalysis; draw: W
             <span className="text-muted-foreground"> 조합이 모든 조건을 통과합니다 (전체 {c.totalCombinations.toLocaleString()}개)</span>
           </p>
         )}
-        <Input value={count} onChange={(e) => setCount(e.target.value)} className="ml-auto h-9 w-16 text-center" aria-label="조합 수" />
+        <CountPicker value={count} onChange={setCount} className="ml-auto" />
         <Button size="sm" className="gap-1.5" onClick={() => void generate()} disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
           조합 만들기
@@ -550,7 +559,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
       {result && <ResultCompare r={result} labelOf={labelOf} />}
 
       <div className="grid grid-cols-2 items-start gap-4">
-        <Panel title={`일치하는 번호 ${c.agree.length}개`} right={<SortButtons sort={sort} onChange={changeSort} />}>
+        <Panel icon="agree" title={`일치하는 번호 ${c.agree.length}개`} right={<SortButtons sort={sort} onChange={changeSort} />}>
           {!!c.size && c.agree.length < c.size && (
             <p className="mb-2 text-[13px] text-muted-foreground">조건에 맞는 번호가 고른 {c.size}개보다 적습니다</p>
           )}
@@ -585,7 +594,10 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
               <>
                 <div className="mb-3 flex items-center gap-3">
                   <Ball n={selected} size="lg" />
-                  <h2 className="text-[15px] font-semibold">{agree ? `근거 ${agree.evidence.length}개가 일치` : '의견이 엇갈림'}</h2>
+                  <h2 className="text-[15px] font-semibold">
+                    <TitleIcon name={agree ? 'evidence' : 'conflict'} />
+                    {agree ? `근거 ${agree.evidence.length}개가 일치` : '의견이 엇갈림'}
+                  </h2>
                 </div>
                 <p className="mb-3 select-text text-sm leading-relaxed">{(agree ?? conflict)?.reason}</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -606,7 +618,7 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
           </section>
 
           {c.conflict.length > 0 && (
-            <Panel className="shrink-0" title={`엇갈리는 번호 ${c.conflict.length}개`} subtitle="조합에는 넣지 않습니다">
+            <Panel className="shrink-0" icon="conflict" title={`엇갈리는 번호 ${c.conflict.length}개`} subtitle="조합에는 넣지 않습니다">
               <div className="flex flex-wrap gap-3">
                 {[...c.conflict].sort((p, q) => p.num - q.num).map((x) => (
                   <button
@@ -629,7 +641,10 @@ function Result({ a, result, labelOf, nameOf }: { a: WinspotDeepAnalysis; result
 
           {c.notes.length > 0 && (
             <section className="flex min-h-[140px] flex-[1_1_0px] flex-col rounded-xl border bg-card p-5">
-              <h2 className="mb-3 shrink-0 text-[15px] font-semibold">카테고리별로 읽은 점</h2>
+              <h2 className="mb-3 shrink-0 text-[15px] font-semibold">
+                <TitleIcon name="notes" />
+                카테고리별로 읽은 점
+              </h2>
               <DataTable
                 head={['카테고리', '읽은 점']}
                 className="min-h-0 overflow-y-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-card"
@@ -770,6 +785,7 @@ export function DeepAnalysisView() {
       <header className="flex items-start gap-6 pb-1 pt-2">
         <div className="min-w-0 flex-1">
           <h2 className="select-text text-xl font-semibold leading-snug [text-wrap:balance]">
+            <TitleIcon name="headline" />
             {a ? a.content.headline : past ? `${data.inning}회를 추첨 전으로 돌아가 분석해 봅니다` : `${data.inning}회에서 볼 카테고리를 골라 주세요`}
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Trash2 } from 'lucide-react';
 import type { WinspotConversationSummary } from '@shared/index';
+import { TitleIcon } from '@/components/title-icon';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { ScrollRing } from './ScrollRing';
@@ -56,7 +57,10 @@ export function ConversationSidebar({
   return (
     <nav aria-label="대화 목록" className="flex min-h-0 min-w-0 flex-col border-r bg-card">
       <div className="flex items-center gap-1 py-3 pl-4 pr-2">
-        <h3 className="mr-auto text-[15px] font-semibold">대화 목록</h3>
+        <h3 className="mr-auto text-[15px] font-semibold">
+          <TitleIcon name="chat" />
+          대화 목록
+        </h3>
         <button type="button" onClick={onNew} title="새 대화" aria-label="새 대화" className={iconButton}>
           <MessageSquarePlus className="h-4 w-4" />
         </button>

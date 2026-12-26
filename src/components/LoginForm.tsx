@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2, LogIn, Printer } from 'lucide-react';
 import type { WinspotStatus } from '@shared/index';
+import { TitleIcon } from '@/components/title-icon';
 import logoUrl from '@/assets/winspot-ci.png';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,7 +52,10 @@ export function LoginForm({
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-7">
         <div>
           <img src={logoUrl} alt="WinSpot" width={131} height={24} className="mb-5 h-6 w-auto" />
-          <h1 className="text-lg font-semibold">로그인</h1>
+          <h1 className="text-lg font-semibold">
+            <TitleIcon name="login" />
+            로그인
+          </h1>
           <p className="mt-1 text-[13px] text-muted-foreground">WinSpot 웹과 같은 아이디·비밀번호를 사용합니다.</p>
         </div>
         <div className="space-y-1.5">
@@ -63,7 +67,10 @@ export function LoginForm({
           <Input id="ws-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <details className="text-[13px]">
-          <summary className="cursor-pointer text-muted-foreground">서버 주소</summary>
+          <summary className="cursor-pointer text-muted-foreground">
+            <TitleIcon name="server" />
+            서버 주소
+          </summary>
           <Input className="mt-1.5" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
         </details>
         {error && <p className="text-[13px] text-destructive">{error}</p>}

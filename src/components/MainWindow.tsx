@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CopyCheck, Trash2 } from 'lucide-react';
+import { TitleIcon } from '@/components/title-icon';
 import { ButtonPanel } from './ButtonPanel';
 import { CombinationList } from './CombinationList';
 import { ConfirmDialog, type ConfirmContent } from '@/components/ui/confirm-dialog';
@@ -167,11 +168,17 @@ export function MainWindow() {
       {/* 상단 정보 영역 */}
       <div className="mb-2 flex gap-2">
         <div className="min-w-0 flex-1 rounded-[4px] border bg-card px-2 py-1 text-[11px] leading-tight">
-          <div className="text-muted-foreground">파일</div>
+          <div className="text-muted-foreground">
+            <TitleIcon name="file" className="mr-1" />
+            파일
+          </div>
           <div className="truncate">{fileNames.join(', ') || '—'}</div>
         </div>
         <div className="w-28 shrink-0 rounded-[4px] border bg-card px-2 py-1 text-[11px] leading-tight">
-          <div className="text-muted-foreground">조합 / 선택</div>
+          <div className="text-muted-foreground">
+            <TitleIcon name="checklist" className="mr-1" />
+            조합 / 선택
+          </div>
           <div className="tabular-nums">
             {items.length} / {selectedIds.size}
           </div>

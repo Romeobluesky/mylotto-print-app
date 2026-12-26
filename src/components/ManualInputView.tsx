@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { TitleIcon } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ipc } from '@/ipc/client';
@@ -159,7 +160,10 @@ export function ManualInputView() {
   return (
     <div className="flex h-full w-full flex-col bg-background px-4 pb-3 pt-3 text-sm">
       <header className="mb-2">
-        <h1 className="text-[13px] font-semibold tracking-tight">수동입력</h1>
+        <h1 className="text-[13px] font-semibold tracking-tight">
+          <TitleIcon name="keyboard" />
+          수동입력
+        </h1>
         <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[11px] leading-snug text-primary">
           <li>한 행에 1~45 사이 서로 다른 숫자를 1~6개 입력하세요.</li>
           <li>

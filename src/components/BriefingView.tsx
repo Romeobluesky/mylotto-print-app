@@ -51,6 +51,7 @@ import { UsageBadge, notifyUsageChanged } from './UsageBadge';
 import { ProfilePhoto } from './ProfilePhoto';
 import { ReviewView } from './ReviewView';
 import { ScrollRing } from './ScrollRing';
+import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
 
 /**
@@ -76,6 +77,7 @@ function Card({
   children,
   ...props
 }: {
+  icon: TitleIconName;
   title: string;
   subtitle?: string;
   error?: string | null;
@@ -225,8 +227,10 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
         }}
       />
       <header className="mb-2 flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-primary" />
-        <h2 className="text-[15px] font-semibold">AI 브리핑{inning ? ` · ${inning}회` : ''}</h2>
+        <h2 className="text-[15px] font-semibold">
+          <TitleIcon name="ai" />
+          AI 브리핑{inning ? ` · ${inning}회` : ''}
+        </h2>
         {state === 'ready' && briefing && (
           briefing.verified ? (
             <Chip tone="good">
@@ -318,7 +322,10 @@ function AiBriefingCard({ inning, presets }: { inning: number | null; presets: {
           </div>
           {c.watch.length > 0 && (
             <div className="grid grid-cols-[auto_1fr] gap-x-5 rounded-xl border border-blue-400/30 bg-blue-500/15 px-4 py-3.5 text-sm">
-              <h3 className="font-semibold leading-relaxed text-blue-200">짚어 볼 점</h3>
+              <h3 className="font-semibold leading-relaxed text-blue-200">
+                <TitleIcon name="tip" className="text-inherit" />
+                짚어 볼 점
+              </h3>
               <ul className="select-text space-y-1.5 leading-relaxed text-foreground/85">
                 {c.watch.map((w, i) => (
                   <li key={i}>{w}</li>
@@ -407,7 +414,10 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
   return (
     <section className="col-span-2 rounded-xl border bg-card px-5 py-4">
       <div className="mb-1.5 flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold">{latestNo}회 복기</h2>
+        <h2 className="text-[15px] font-semibold">
+          <TitleIcon name="review" />
+          {latestNo}회 복기
+        </h2>
         {drawn ? <BallRow nums={drawn.numbers} /> : <span className="text-[13px] text-muted-foreground">당첨번호 없음</span>}
         {drawn?.bonus && <span className="text-xs text-muted-foreground">+ 보너스 {drawn.bonus}</span>}
         <span className="ml-auto text-xs text-muted-foreground">자세한 기록은 복기 탭</span>
@@ -432,7 +442,7 @@ function LastRoundReview({ latestNo }: { latestNo: number | null }) {
 
 function LatestDrawsCard({ s }: { s: Section<WinspotLatestDraws> }) {
   return (
-    <Card title="최근 당첨번호" error={s.error}>
+    <Card icon="draw" title="최근 당첨번호" error={s.error}>
       {s.data && (
         <DataTable head={['회차', '당첨번호', '보너스', '추첨일']}>
           {s.data.draws.map((d) => (
@@ -474,6 +484,7 @@ function HotCoolCard({ s }: { s: Section<WinspotHotCool> }) {
 
   return (
     <Card
+      icon="hotcool"
       title="고정수 분석"
       subtitle={data ? `${data.inning}회 예상 · ${data.baseNo}회까지 데이터 · HOT/COOL` : undefined}
       error={s.error}
@@ -563,6 +574,7 @@ function SpecialCard({ s }: { s: Section<WinspotSpecial> }) {
   const d = s.data;
   return (
     <Card
+      icon="special"
       title="통계 A / B / C"
       subtitle={d ? `${d.inning}회 · 최근 ${d.windowWeeks}주 출현이격` : undefined}
       error={s.error}
@@ -583,6 +595,7 @@ function OddEvenCard({ s }: { s: Section<WinspotOddEven> }) {
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <Card
+      icon="oddeven"
       title="홀짝추세"
       subtitle={d ? `${d.inning}회 예측 · 세로 ${d.line} × 가로 ${d.forget} (직전 ${d.windowSize}회)` : undefined}
       error={s.error}
@@ -646,7 +659,7 @@ function OverlapCard({ hotcool, special }: { hotcool: Section<WinspotHotCool>; s
   }, [hotcool.data, special.data]);
 
   return (
-    <Card title="지표가 겹치는 번호" subtitle="고정수 중심이 많은 순" error={hotcool.error ?? special.error}>
+    <Card icon="overlap" title="지표가 겹치는 번호" subtitle="고정수 중심이 많은 순" error={hotcool.error ?? special.error}>
       {rows.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">3개 이상 중심에서 잡힌 번호가 없습니다.</p>
       ) : (
@@ -688,6 +701,7 @@ function LastDrawBar({ draws }: { draws: WinspotLatestDraws }) {
   return (
     <div className="flex shrink-0 items-center gap-4 border-b bg-card/60 px-5 py-2">
       <span className="text-sm">
+        <TitleIcon name="draw" />
         지난 <b className="font-semibold tabular-nums">{d.no}회차</b> 당첨번호
       </span>
       <div className="flex items-center gap-1.5">
