@@ -84,6 +84,10 @@ const api: ApiBridge = {
       ipcRenderer.removeListener('ai:event', handler);
     };
   },
+  aiSummarizeTitle: (conversationId: string) =>
+    ipcRenderer.invoke('ai:conversation-title', conversationId) as Promise<WinspotResult<{ title: string | null }>>,
+  aiDeleteConversation: (conversationId: string) =>
+    ipcRenderer.invoke('ai:conversation-delete', conversationId) as Promise<WinspotResult<{ deleted: true }>>,
   addToPrintList: (groups: number[][]) => ipcRenderer.invoke('print-list:add', groups) as Promise<number>,
   takePrintList: () => ipcRenderer.invoke('print-list:take') as Promise<PrintListRequest[]>,
   reportPrintListAdded: (id: number, added: number) => ipcRenderer.send('print-list:result', id, added),

@@ -66,6 +66,10 @@ export const ipc = {
   aiCancel: (requestId: string): Promise<void> => bridge().aiCancel(requestId),
   onAiEvent: (cb: (requestId: string, event: WinspotAiEvent) => void): (() => void) =>
     bridge().onAiEvent(cb),
+  aiSummarizeTitle: (conversationId: string): Promise<WinspotResult<{ title: string | null }>> =>
+    bridge().aiSummarizeTitle(conversationId),
+  aiDeleteConversation: (conversationId: string): Promise<WinspotResult<{ deleted: true }>> =>
+    bridge().aiDeleteConversation(conversationId),
   addToPrintList: (groups: number[][]): Promise<number> => bridge().addToPrintList(groups),
   takePrintList: (): Promise<PrintListRequest[]> => bridge().takePrintList(),
   onPrintListAdd: (cb: (request: PrintListRequest) => void): (() => void) => bridge().onPrintListAdd(cb),

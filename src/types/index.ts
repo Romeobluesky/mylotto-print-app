@@ -138,6 +138,9 @@ export interface ApiBridge {
   aiChat: (requestId: string, message: string, conversationId: string | null) => Promise<void>;
   aiCancel: (requestId: string) => Promise<void>;
   onAiEvent: (callback: (requestId: string, event: WinspotAiEvent) => void) => () => void;
+  /** 대화 제목을 AI 로 요약해 서버에 저장한다 (이미 요약했으면 그 제목) */
+  aiSummarizeTitle: (conversationId: string) => Promise<WinspotResult<{ title: string | null }>>;
+  aiDeleteConversation: (conversationId: string) => Promise<WinspotResult<{ deleted: true }>>;
   /** 인쇄 목록에 조합을 담고 마킹 인쇄 창을 연다. 이미 목록에 있어 뺀 것을 제외하고 실제로 추가한 개수를 돌려준다 */
   addToPrintList: (groups: number[][]) => Promise<number>;
   /** 인쇄 창: 창이 열리기 전에 담아 둔 조합을 가져온다. 부르고 나면 이후 조합은 onPrintListAdd 로 온다 */
@@ -278,6 +281,24 @@ export type WinspotAiEvent =
   /** 앱이 스트림을 마쳤다는 신호 (서버가 아니라 메인 프로세스가 맨 마지막에 보낸다) */
   | { type: 'end' }
   | { type: 'error'; message: string; needLogin?: boolean };
+
+/** AI 비서 대화 목록의 한 줄 (서버 DB 에 저장되어 어느 PC 에서나 같다) */
+export interface WinspotConversationSummary {
+  id: string;
+  title: string;
+  /** 마지막으로 대화한 시각 (ms) */
+  updatedAt: number;
+}
+
+export interface WinspotConversationList {
+  conversations: WinspotConversationSummary[];
+}
+
+/** 지난 대화 내용. 중단하거나 실패한 답변은 서버에 남지 않는다 */
+export interface WinspotConversationDetail {
+  id: string;
+  messages: { role: 'user' | 'assistant'; text: string; tools: string[] }[];
+}
 
 export type PositionRule = '선택' | '홀' | '짝' | '저' | '고' | '홀저' | '홀고' | '짝저' | '짝고';
 

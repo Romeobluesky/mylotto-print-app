@@ -1,6 +1,13 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, shell, Tray } from 'electron';
 import { basename, extname, join } from 'node:path';
-import type { AppSettings, OpenFileResult, PrintListRequest, PrintPayload, SaveFileResult, TestPrintPayload } from '@shared/index';
+import type {
+  AppSettings,
+  OpenFileResult,
+  PrintListRequest,
+  PrintPayload,
+  SaveFileResult,
+  TestPrintPayload,
+} from '@shared/index';
 import { parseLottoFile, saveLottoFile } from './services/file-parser';
 import { listPrinters, printCombinations, testPrint } from './services/printer';
 import { getAllSettings, setAllSettings } from './services/store';
@@ -212,7 +219,8 @@ function createBriefingWindow() {
   briefingWindow = new BrowserWindow({
     width: Math.min(1320, area.width),
     height: Math.min(900, area.height),
-    minWidth: Math.min(1024, area.width),
+    // AI 비서의 대화 목록·대화·번호판 세 칸이 나란히 들어가는 너비
+    minWidth: Math.min(1180, area.width),
     minHeight: Math.min(660, area.height),
     title: BRIEFING_TITLE,
     icon: ICON_PATH,
@@ -489,6 +497,14 @@ function registerIpc() {
   ipcMain.handle('ai:cancel', async (_event, requestId: unknown) => {
     if (typeof requestId === 'string') aiRequests.get(requestId)?.abort();
   });
+
+  // AI 비서 대화 제목 요약·삭제 (목록과 내용은 winspot:get 으로 읽는다)
+  ipcMain.handle('ai:conversation-title', async (_event, id: unknown) =>
+    apiPost('/api/app/ai/conversation/title', { conversationId: id }, 60_000),
+  );
+  ipcMain.handle('ai:conversation-delete', async (_event, id: unknown) =>
+    apiPost('/api/app/ai/conversation/delete', { conversationId: id }),
+  );
 }
 
 const aiRequests = new Map<string, AbortController>();

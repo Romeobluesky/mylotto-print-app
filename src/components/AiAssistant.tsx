@@ -4,6 +4,9 @@ import type {
   PositionRule,
   WinspotAiEvent,
   WinspotAiUsage,
+  WinspotConversationDetail,
+  WinspotConversationList,
+  WinspotConversationSummary,
   WinspotGenerateResult,
   WinspotHotCool,
   WinspotOddEven,
@@ -16,13 +19,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
+import { ConversationSidebar } from './ConversationSidebar';
 import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
 import { Ball, Chip, ChoiceButton, Traits, ballClass } from './analysis/ui';
 
 /**
  * AI 분석 비서 화면 (2단계)
- * 왼쪽: 대화 / 오른쪽: 유력수 번호판 → 조합 생성 → 인쇄 목록에 추가
+ * 왼쪽: 지난 대화 목록(접을 수 있음) / 가운데: 대화 / 오른쪽: 유력수 번호판 → 조합 생성 → 인쇄 목록에 추가
  */
 
 interface ChatMessage {
@@ -43,6 +47,9 @@ const QUICK_PROMPTS = [
   '유력수 15개 알려줘',
   '번호판의 유력수로 10조합 만들어줘',
 ];
+
+/** 대화 목록을 접어 두었는지 (이 PC 에 기억) */
+const SIDEBAR_KEY = 'ai.sidebar';
 
 const uid = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -226,6 +233,12 @@ export function AiAssistant({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [activeRequest, setActiveRequest] = useState<string | null>(null);
 
+  const [history, setHistory] = useState<WinspotConversationSummary[]>([]);
+  const [historyError, setHistoryError] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'closed');
+  /** 번호판이 지금 대화에서 나온 것이 아님 (지난 대화를 연 뒤 새 제안을 받기 전) */
+  const boardFromOther = useRef(false);
+
   const [cells, setCells] = useState<Record<number, CellState>>({});
   /** 회차가 바뀌기 전에 만든 번호판·조합이면 그때의 회차 */
   const [boardFrom, setBoardFrom] = useState<number | null>(null);
@@ -296,6 +309,37 @@ export function AiAssistant({
     if (!hasBoard) setBoardFrom(null);
   }, [hasBoard]);
 
+  /* 지난 대화 목록 (서버에 저장되어 있어 어느 PC 에서나 같다) */
+  const loadHistory = useCallback(async () => {
+    const r = await ipc.winspotGet<WinspotConversationList>('/api/app/ai/conversation');
+    if (r.ok) setHistory(r.data.conversations);
+    setHistoryError(r.ok ? '' : `대화 목록을 불러오지 못했습니다. ${r.error}`);
+  }, []);
+  // 다른 PC 에서 나눈 대화도 보이도록 창으로 돌아올 때마다 새로 읽는다
+  useEffect(() => {
+    const onFocus = () => void loadHistory();
+    onFocus();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadHistory]);
+  /** 답변이 끝나면 목록에 올리고, 아직 요약 제목이 없으면 만든다 (실패하면 다음 답변 뒤에 다시 시도) */
+  const titled = useRef(new Set<string>());
+  const refreshAfterAnswer = useCallback(
+    async (id: string) => {
+      await loadHistory();
+      if (titled.current.has(id)) return;
+      const r = await ipc.aiSummarizeTitle(id);
+      if (!r.ok || !r.data.title) return;
+      titled.current.add(id);
+      await loadHistory();
+      void loadUsage();
+      notifyUsageChanged();
+    },
+    [loadHistory, loadUsage],
+  );
+  const conversationRef = useRef(conversationId);
+  conversationRef.current = conversationId;
+
   /* AI 이벤트 수신 */
   useEffect(() => {
     return ipc.onAiEvent((requestId, ev: WinspotAiEvent) => {
@@ -317,10 +361,14 @@ export function AiAssistant({
         next[next.length - 1] = m;
         return next;
       });
-      if (ev.type === 'start') setConversationId(ev.conversationId);
+      if (ev.type === 'start') {
+        conversationRef.current = ev.conversationId;
+        setConversationId(ev.conversationId);
+      }
       if (ev.type === 'numbers') {
         setProposal(ev.payload);
         setBoardFrom(null);
+        boardFromOther.current = false;
         setPickNote(`AI 제안 → ${ev.payload.numbers.length}개`);
         setCells(Object.fromEntries(ev.payload.numbers.map((n) => [n, 'pool' as CellState])));
       }
@@ -330,9 +378,10 @@ export function AiAssistant({
         setActiveRequest(null);
         void loadUsage();
         notifyUsageChanged();
+        if (ev.type === 'done' && conversationRef.current) void refreshAfterAnswer(conversationRef.current);
       }
     });
-  }, [showResult, loadUsage]);
+  }, [showResult, loadUsage, refreshAfterAnswer]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -353,7 +402,7 @@ export function AiAssistant({
     activeRef.current = requestId;
     // 사용자가 번호판을 직접 고쳤으면 그 상태를 함께 알려준다
     const boardNote =
-      pool.length > 0 && proposal && pool.join(',') !== proposal.numbers.join(',')
+      pool.length > 0 && (boardFromOther.current || (proposal && pool.join(',') !== proposal.numbers.join(',')))
         ? `[사용자가 번호판을 수정함 — 풀: ${pool.join(', ')}${fixed.length ? ` / 고정: ${fixed.join(', ')}` : ''}]\n`
         : '';
     await ipc.aiChat(requestId, boardNote + msg, conversationId);
@@ -365,10 +414,46 @@ export function AiAssistant({
     setActiveRequest(null);
   };
 
+  /** 가장 최근에 연 대화 요청 번호 */
+  const openSeq = useRef(0);
   const newConversation = () => {
     if (activeRequest) stop();
+    openSeq.current++; // 불러오던 대화가 있으면 무시한다
     setMessages([]);
     setConversationId(null);
+    boardFromOther.current = false;
+    inputRef.current?.focus();
+  };
+
+  /** 지난 대화 열기. 번호판과 생성 결과는 만들던 그대로 둔다 */
+  const openConversation = async (id: string) => {
+    if (activeRef.current || id === conversationId) return;
+    const seq = ++openSeq.current;
+    const r = await ipc.winspotGet<WinspotConversationDetail>(`/api/app/ai/conversation/detail?id=${id}`);
+    // 불러오는 사이 질문을 보냈거나 다른 대화를 골랐으면 그쪽을 따른다
+    if (activeRef.current || seq !== openSeq.current) return;
+    if (!r.ok) {
+      await loadHistory();
+      setHistoryError(r.error);
+      return;
+    }
+    setHistoryError('');
+    boardFromOther.current = true;
+    setConversationId(r.data.id);
+    setMessages(r.data.messages.map((m) => ({ ...m, id: uid() })));
+  };
+
+  const deleteConversation = async (id: string) => {
+    if (activeRef.current) return;
+    const r = await ipc.aiDeleteConversation(id);
+    if (!r.ok) return setHistoryError(`대화를 지우지 못했습니다. ${r.error}`);
+    if (id === conversationRef.current && !activeRef.current) newConversation();
+    await loadHistory();
+  };
+
+  const toggleSidebar = () => {
+    localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'closed' : 'open');
+    setSidebarOpen(!sidebarOpen);
   };
 
   const toggleCell = (n: number) => {
@@ -472,9 +557,26 @@ export function AiAssistant({
   );
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[1fr_420px]">
+    <div
+      className={cn(
+        'grid h-full min-h-0',
+        sidebarOpen ? 'grid-cols-[232px_minmax(0,1fr)_380px]' : 'grid-cols-[48px_minmax(0,1fr)_380px]',
+      )}
+    >
+      <ConversationSidebar
+        items={history}
+        currentId={conversationId}
+        open={sidebarOpen}
+        busy={busy}
+        error={historyError}
+        onToggle={toggleSidebar}
+        onNew={newConversation}
+        onSelect={(id) => void openConversation(id)}
+        onDelete={(id) => void deleteConversation(id)}
+      />
+
       {/* ── 대화 ── */}
-      <div className="flex min-h-0 flex-col border-r">
+      <div className="flex min-h-0 min-w-0 flex-col border-r">
         <ScrollRing
           scrollRef={listRef}
           className="flex-1"
