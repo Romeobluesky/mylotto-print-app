@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import type { WinspotComboCondition } from '@shared/index';
 import { Input } from '@/components/ui/input';
 import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
@@ -326,6 +327,132 @@ export function CountPicker({ value, onChange, className }: { value: string; onC
           className="h-7 px-1.5 py-0 text-xs tabular-nums"
         >
           {n}
+        </ChoiceButton>
+      ))}
+    </div>
+  );
+}
+
+/* ── 점수 조건 ── */
+
+/** winspot.kr 당첨번호리스트의 점수로 조합을 거르는 범위. 두 조합 만들기 화면이 함께 쓴다 */
+export interface PointFilter {
+  on: boolean;
+  min: string;
+  max: string;
+}
+
+const POINT_KEY = 'winspot.combo.point';
+const POINT_PRESETS = [
+  { label: '60~85', min: '60', max: '85' },
+  { label: '60↑', min: '60', max: '100' },
+];
+const DEFAULT_POINT: PointFilter = { on: true, min: '60', max: '85' };
+
+export function usePointFilter(): [PointFilter, (next: PointFilter) => void] {
+  const [filter, setFilter] = useState<PointFilter>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(POINT_KEY) ?? 'null') as PointFilter | null;
+      return v && typeof v.on === 'boolean' && parsePoint(v) ? { on: v.on, min: String(v.min), max: String(v.max) } : DEFAULT_POINT;
+    } catch {
+      return DEFAULT_POINT;
+    }
+  });
+  const change = (next: PointFilter) => {
+    setFilter(next);
+    // 입력하다 만 값은 기억하지 않는다
+    if (parsePoint(next)) localStorage.setItem(POINT_KEY, JSON.stringify(next));
+  };
+  return [filter, change];
+}
+
+function parsePoint({ min, max }: PointFilter): { pointMin: number; pointMax: number } | null {
+  const [a, b] = [min, max].map((v) => (/^\d{1,3}$/.test(String(v).trim()) ? Number(v) : NaN));
+  return a >= 0 && b <= 100 && a <= b ? { pointMin: a, pointMax: b } : null;
+}
+
+/** 서버에 보낼 점수 범위. 쓰지 않으면 빈 객체, 입력이 잘못됐으면 null */
+export function pointParams(filter: PointFilter): { pointMin?: number; pointMax?: number } | null {
+  return filter.on ? parsePoint(filter) : {};
+}
+
+export const POINT_INPUT_ERROR = '점수는 0~100 사이로, 최소가 최대보다 크지 않게 입력해 주세요.';
+/** 점수를 모르는 예전 서버는 조건을 무시하고 조합을 돌려준다 */
+export const POINT_SERVER_ERROR = 'WinSpot 서버가 아직 점수 조건을 지원하지 않아 조합을 만들지 않았습니다. 서버를 업데이트하거나 점수를 끄고 만들어 주세요.';
+export const pointIgnored = (filter: PointFilter, combos: { point?: number }[]) => filter.on && combos.some((c) => c.point === undefined);
+
+export function PointPicker({ value, onChange, className }: { value: PointFilter; onChange: (next: PointFilter) => void; className?: string }) {
+  const input = (key: 'min' | 'max', label: string) => (
+    <Input
+      value={value[key]}
+      onChange={(e) => onChange({ ...value, on: true, [key]: e.target.value })}
+      inputMode="numeric"
+      aria-label={label}
+      className={cn('h-7 w-9 px-1 text-center text-[13px]', !value.on && 'opacity-50')}
+    />
+  );
+  return (
+    <div className={cn('flex items-center gap-1 whitespace-nowrap', className)} role="group" aria-label="점수 조건">
+      <ChoiceButton selected={!value.on} onClick={() => onChange({ ...value, on: false })} className="h-7 px-1.5 py-0 text-xs">
+        안 씀
+      </ChoiceButton>
+      {POINT_PRESETS.map((p) => (
+        <ChoiceButton
+          key={p.label}
+          selected={value.on && value.min.trim() === p.min && value.max.trim() === p.max}
+          onClick={() => onChange({ on: true, min: p.min, max: p.max })}
+          className="h-7 px-1.5 py-0 text-xs tabular-nums"
+        >
+          {p.label}
+        </ChoiceButton>
+      ))}
+      {input('min', '점수 최소')}
+      <span className="text-xs text-muted-foreground">~</span>
+      {input('max', '점수 최대')}
+    </div>
+  );
+}
+
+/* ── 연속번호 조건 ── */
+
+const RUN_KEY = 'winspot.combo.maxPairs';
+/** 이어진 번호 쌍의 최대 개수. 1·2·3 은 2쌍, 1·2·3·4·5 는 4쌍이다. null 이면 쓰지 않는다 */
+const RUN_CHOICES: { max: number | null; label: string }[] = [
+  { max: null, label: '안 씀' },
+  { max: 0, label: '없음' },
+  { max: 1, label: '1쌍 이하' },
+  { max: 2, label: '2쌍 이하' },
+];
+const DEFAULT_RUN = 2;
+
+export function useMaxPairs(): [number | null, (next: number | null) => void] {
+  const [max, setMax] = useState<number | null>(() => {
+    const v = localStorage.getItem(RUN_KEY);
+    const found = RUN_CHOICES.find((c) => String(c.max) === v);
+    return found ? found.max : DEFAULT_RUN;
+  });
+  const change = (next: number | null) => {
+    setMax(next);
+    localStorage.setItem(RUN_KEY, String(next));
+  };
+  return [max, change];
+}
+
+/** 연속번호 조건을 더한다. 연번 조건이 이미 있으면(심층 분석) 더 엄격한 쪽으로 합치고, 서로 맞지 않으면 null */
+export function withMaxPairs(conditions: WinspotComboCondition[], max: number | null): WinspotComboCondition[] | null {
+  if (max === null) return conditions;
+  const existing = conditions.find((c) => c.kind === 'consecutive');
+  if (!existing) return [...conditions, { kind: 'consecutive', min: 0, max }];
+  if (existing.min > max) return null;
+  return conditions.map((c) => (c === existing ? { ...c, max: Math.min(c.max, max) } : c));
+}
+
+export function MaxPairsPicker({ value, onChange }: { value: number | null; onChange: (next: number | null) => void }) {
+  return (
+    <div className="flex items-center gap-1 whitespace-nowrap" role="group" aria-label="연속번호 조건">
+      {RUN_CHOICES.map((c) => (
+        <ChoiceButton key={c.label} selected={value === c.max} onClick={() => onChange(c.max)} className="h-7 px-1.5 py-0 text-xs">
+          {c.label}
         </ChoiceButton>
       ))}
     </div>

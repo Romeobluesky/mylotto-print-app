@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, Lock, RefreshCw, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, Lock, RefreshCw, Trash2, Wand2 } from 'lucide-react';
 import type { PositionRule, WinspotCategory, WinspotDeepAnalysis, WinspotDeepResponse, WinspotDeepResult, WinspotGenerateResult } from '@shared/index';
 import { TitleIcon } from '@/components/title-icon';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { notifyUsageChanged } from './UsageBadge';
-import { Ball, BallRow, Cell, Chip, ChoiceButton, CountPicker, DataTable, MAX_COMBOS, Panel, RowHead, Traits, parseCount } from './analysis/ui';
+import { Ball, BallRow, Cell, Chip, ChoiceButton, CountPicker, DataTable, MAX_COMBOS, MaxPairsPicker, POINT_INPUT_ERROR, POINT_SERVER_ERROR, Panel, PointPicker, RowHead, Traits, parseCount, pointIgnored, pointParams, useMaxPairs, usePointFilter, withMaxPairs } from './analysis/ui';
 
 /**
  * 심층 분석
@@ -357,6 +357,8 @@ function ComboMaker({
   const [off, setOff] = useState<Set<string>>(new Set());
   const [useRules, setUseRules] = useState(true);
   const [count, setCount] = useState('10');
+  const [point, setPoint] = usePointFilter();
+  const [maxPairs, setMaxPairs] = useMaxPairs();
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -376,18 +378,34 @@ function ComboMaker({
     setMessage('');
     const n = parseCount(count);
     if (n === null) return setError(`조합 수는 1~${MAX_COMBOS} 사이로 입력해 주세요.`);
+    const range = pointParams(point);
+    if (!range) return setError(POINT_INPUT_ERROR);
+    const conditions = withMaxPairs(
+      c.conditions.filter((x) => !off.has(x.kind)).map(({ kind, min, max }) => ({ kind, min, max })),
+      maxPairs,
+    );
+    if (!conditions) return setError('위의 연번 조건과 아래 연속번호 조건이 서로 맞지 않습니다. 둘 중 하나를 바꿔 주세요.');
     setBusy(true);
     const r = await ipc.winspotGenerate({
       inning: analysis.inning,
       pool,
       count: n,
       positionRules: useRules && hasRules ? (c.position_rules as PositionRule[]) : undefined,
-      conditions: c.conditions.filter((x) => !off.has(x.kind)).map(({ kind, min, max }) => ({ kind, min, max })),
+      conditions,
+      ...range,
     });
     setBusy(false);
     if (!r.ok) return setError(r.error);
+    if (pointIgnored(point, r.data.combinations)) return setError(POINT_SERVER_ERROR);
     setResult(r.data);
     setChecked(new Set(r.data.combinations.map((_, i) => i)));
+  };
+
+  const clearResult = () => {
+    setResult(null);
+    setChecked(new Set());
+    setMessage('');
+    setError('');
   };
 
   const checkedCombos = () => (result?.combinations ?? []).filter((_, i) => checked.has(i)).map((x) => x.numbers);
@@ -445,11 +463,22 @@ function ComboMaker({
         {c.conditions.length === 0 && !hasRules && <p className="text-[13px] text-muted-foreground">이번 회차에는 따로 걸 조건이 없습니다.</p>}
       </div>
 
-      <div className="mt-5 flex items-center gap-3 border-t pt-4">
+      <div className="mt-4 flex items-center gap-3 border-t pt-4">
+        <span className="w-16 text-sm font-medium">점수</span>
+        <PointPicker value={point} onChange={setPoint} />
+        <span className="text-[13px] text-muted-foreground">winspot.kr 당첨번호리스트의 점수. 1·2·3·4·5처럼 몰린 조합은 대부분 점수가 낮습니다</span>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3">
+        <span className="w-16 text-sm font-medium">연속번호</span>
+        <MaxPairsPicker value={maxPairs} onChange={setMaxPairs} />
+        <span className="text-[13px] text-muted-foreground">이어진 번호 쌍의 개수. 1·2·3은 2쌍, 1·2·3·4·5는 4쌍입니다</span>
+      </div>
+
+      <div className="mt-4 flex items-center gap-3 border-t pt-4">
         {!opposite && c.passedCount !== null && c.totalCombinations !== null && (
           <p className="text-sm">
             <b className="font-semibold tabular-nums">{c.passedCount.toLocaleString()}개</b>
-            <span className="text-muted-foreground"> 조합이 모든 조건을 통과합니다 (전체 {c.totalCombinations.toLocaleString()}개)</span>
+            <span className="text-muted-foreground"> 조합이 위 AI 조건을 모두 통과합니다 (점수·연속번호 제외, 전체 {c.totalCombinations.toLocaleString()}개)</span>
           </p>
         )}
         <CountPicker value={count} onChange={setCount} className="ml-auto" />
@@ -467,8 +496,9 @@ function ComboMaker({
               {result.passedCount < Number(count) ? '입니다. 더 필요하면 조건을 일부 꺼 주세요.' : ' 중에서 무작위로 골랐습니다.'}
             </p>
             {message && <p className="ml-auto text-[13px] text-emerald-300">{message}</p>}
-            {!draw && result.combinations.length > 0 && (
-              <div className={cn('flex shrink-0 gap-2', !message && 'ml-auto')}>
+            <div className={cn('flex shrink-0 gap-2', !message && 'ml-auto')}>
+              {!draw && result.combinations.length > 0 && (
+                <>
                 <Button size="sm" variant="outline" onClick={() => void addToPrint()} disabled={checked.size === 0}>
                   {checked.size}개 인쇄 목록에 추가
                 </Button>
@@ -476,8 +506,13 @@ function ComboMaker({
                   <Download className="h-3.5 w-3.5" />
                   파일 저장
                 </Button>
-              </div>
-            )}
+                </>
+              )}
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={clearResult}>
+                <Trash2 className="h-3.5 w-3.5" />
+                조합 지우기
+              </Button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {draw &&
@@ -490,7 +525,8 @@ function ComboMaker({
                         <Ball key={n} n={n} size="sm" state={draw.numbers.includes(n) ? 'hit' : 'miss'} />
                       ))}
                     </div>
-                    <span className={cn('ml-auto text-[13px] tabular-nums', hitsOf(x.numbers) >= 3 ? 'font-semibold' : 'text-muted-foreground')}>
+                    {x.point !== undefined && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{x.point}점</span>}
+                    <span className={cn('text-[13px] tabular-nums', x.point === undefined && 'ml-auto', hitsOf(x.numbers) >= 3 ? 'font-semibold' : 'text-muted-foreground')}>
                       {hitsOf(x.numbers)}개 적중
                     </span>
                   </div>
@@ -500,7 +536,7 @@ function ComboMaker({
                 <Checkbox checked={checked.has(i)} onCheckedChange={() => setChecked((s) => flip(s, i))} />
                 <BallRow nums={x.numbers} />
                 <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                  합 {x.sum} · AC {x.ac} · 홀{x.oddEven.odd} 짝{x.oddEven.even}
+                  {x.point !== undefined && `${x.point}점 · `}합 {x.sum} · AC {x.ac} · 홀{x.oddEven.odd} 짝{x.oddEven.even}
                 </span>
               </label>
             ))}

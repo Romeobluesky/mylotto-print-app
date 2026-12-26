@@ -251,6 +251,8 @@ export interface WinspotGeneratedCombo {
   sum: number;
   ac: number;
   oddEven: { odd: number; even: number };
+  /** WinSpot 점수 (0~100). 반자동 조합이거나 점수를 모르는 예전 서버면 없다 */
+  point?: number;
 }
 
 export interface WinspotGenerateResult {
@@ -311,6 +313,9 @@ export interface WinspotGenerateRequest {
   positionRules?: PositionRule[];
   sumMin?: number;
   sumMax?: number;
+  /** 점수 범위 (0~100) */
+  pointMin?: number;
+  pointMax?: number;
   /** 이월·연번·동끝·전멸·자리별 범위 조건 */
   conditions?: WinspotComboCondition[];
 }
