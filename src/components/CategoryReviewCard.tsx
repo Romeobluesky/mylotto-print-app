@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import type { WinspotCategoryReview } from '@shared/index';
 import { ipc } from '@/ipc/client';
 import { cn } from '@/lib/utils';
+import { Cell, DataTable, RowHead } from './analysis/ui';
 
 /**
  * 카테고리별 성적
@@ -39,27 +40,27 @@ function Rows({ title, note, rows, unit }: { title: string; note: string; rows: 
     <div>
       <h3 className="text-sm font-medium">{title}</h3>
       <p className="mb-2 mt-0.5 text-xs text-muted-foreground">{note}</p>
-      <ul>
+      <DataTable head={['항목', '기대와의 차이', '실제', '기대']}>
         {rows.map((r) => (
-          <li
+          <tr
             key={r.id}
-            className="grid grid-cols-[minmax(0,1fr)_130px_112px] items-center gap-3 py-1 text-[13px]"
             title={`${r.rounds}회차 기준${r.avgSize !== null ? ` · 평균 ${r.avgSize}개 번호` : ''} · 표준오차의 ${r.z}배 차이`}
           >
-            <span className={cn('truncate', r.verdict !== 'chance' && 'font-semibold')}>{r.label}</span>
-            <DeviationBar r={r} />
-            <span className="text-right tabular-nums">
+            <RowHead className={cn('w-auto whitespace-normal', r.verdict === 'chance' && 'font-normal')}>{r.label}</RowHead>
+            <Cell className="w-[150px] py-1">
+              <DeviationBar r={r} />
+            </Cell>
+            <Cell className="w-px whitespace-nowrap tabular-nums">
               {r.actual}
               {unit}
-              <span className="text-muted-foreground">
-                {' '}
-                / {r.expected}
-                {unit}
-              </span>
-            </span>
-          </li>
+            </Cell>
+            <Cell className="w-px whitespace-nowrap tabular-nums text-muted-foreground">
+              {r.expected}
+              {unit}
+            </Cell>
+          </tr>
         ))}
-      </ul>
+      </DataTable>
     </div>
   );
 }
@@ -102,7 +103,7 @@ export function CategoryReviewCard() {
       </button>
       {open && data && (
         <div className="space-y-4 px-5 pb-5">
-          <div className="grid grid-cols-2 items-start gap-10">
+          <div className="grid grid-cols-2 items-start gap-5">
             <Rows
               title="번호 카테고리"
               note="그 카테고리 번호 중 실제로 나온 개수 / 무작위 기대"

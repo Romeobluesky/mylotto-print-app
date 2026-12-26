@@ -4,7 +4,7 @@ import type { WinspotPastRound, WinspotPastRounds, WinspotReview, WinspotReviewC
 import { Button } from '@/components/ui/button';
 import { ipc } from '@/ipc/client';
 import { cn } from '@/lib/utils';
-import { Ball, Chip, INDICATOR_CARD, IndicatorTitle, Panel, Traits } from './analysis/ui';
+import { Ball, Cell, Chip, DataTable, INDICATOR_CARD, IndicatorTitle, Panel, RowHead, Traits } from './analysis/ui';
 import { CategoryReviewCard } from './CategoryReviewCard';
 
 /**
@@ -71,43 +71,58 @@ function DiffBadge({ hits, expected }: { hits: number; expected: number }) {
 
 /* ── 요약 ── */
 
-function CompareBars({ rows, max }: { rows: { label: string; value: number | null; tone: string; note?: string }[]; max: number }) {
+function CompareTable({ rows, max }: { rows: { label: string; value: number | null; tone: string }[]; max: number }) {
   return (
-    <div className="space-y-2">
+    <DataTable head={['구분', '비교', '평균']}>
       {rows.map((r) => (
-        <div key={r.label} className="grid grid-cols-[92px_1fr_36px] items-center gap-2">
-          <span className="text-xs text-muted-foreground">{r.label}</span>
-          <div className="h-2 overflow-hidden rounded-full bg-muted">
-            {r.value !== null && (
-              <div className={cn('h-full rounded-full', r.tone)} style={{ width: `${Math.min(100, (r.value / max) * 100)}%` }} />
-            )}
-          </div>
-          <span className="text-right text-[13px] font-semibold tabular-nums">{r.value ?? '-'}</span>
-        </div>
+        <tr key={r.label}>
+          <RowHead>{r.label}</RowHead>
+          <Cell>
+            <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              {r.value !== null && (
+                <div className={cn('h-full rounded-full', r.tone)} style={{ width: `${Math.min(100, (r.value / max) * 100)}%` }} />
+              )}
+            </div>
+          </Cell>
+          <Cell className="w-px whitespace-nowrap font-semibold tabular-nums">{r.value ?? '–'}</Cell>
+        </tr>
       ))}
-    </div>
+    </DataTable>
   );
 }
 
-function PrizePills({ prizes }: { prizes: Record<string, number> }) {
+const RANKS = [1, 2, 3, 4, 5];
+
+function PrizeTable({ rows }: { rows: { label: string; s: WinspotReview['summary']['picks'] }[] }) {
   return (
-    <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map((k) => {
-        const v = prizes[String(k)] ?? 0;
-        return (
-          <span
-            key={k}
-            className={cn(
-              'flex min-w-[42px] flex-col items-center rounded-md px-1.5 py-1 text-xs leading-tight',
-              v > 0 ? prizeStyle(k) : 'bg-muted/60 text-muted-foreground',
-            )}
-          >
-            <span>{k}등</span>
-            <b className="text-sm tabular-nums">{v}</b>
-          </span>
-        );
-      })}
-    </div>
+    <>
+      <DataTable head={['구분', ...RANKS.map((k) => `${k}등`)]} className="[&_th]:px-2">
+        {rows.map(({ label, s }) => (
+          <tr key={label}>
+            <RowHead>{label}</RowHead>
+            {RANKS.map((k) => {
+              const v = s?.prizes[String(k)] ?? 0;
+              return (
+                <Cell key={k} className="px-1 tabular-nums">
+                  {v > 0 ? (
+                    <Chip className={cn('font-semibold', prizeStyle(k))}>{v}</Chip>
+                  ) : (
+                    <span className="text-muted-foreground">{s ? 0 : '–'}</span>
+                  )}
+                </Cell>
+              );
+            })}
+          </tr>
+        ))}
+      </DataTable>
+      <ul className="mt-3 space-y-0.5 text-xs text-muted-foreground">
+        {rows.map(({ label, s }) => (
+          <li key={label}>
+            {label} · {s ? `${s.combos}조합 · 평균 ${s.avgMatch}개 적중 (기대 ${s.expectedMatch})` : '기록 없음'}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -197,17 +212,19 @@ function Section({
 
 function ComboRows({ combos, drawn }: { combos: WinspotReviewCombo[]; drawn: WinspotReviewRound['drawn'] }) {
   return (
-    <div className="space-y-1.5">
+    <DataTable head={['순번', '번호', '결과']}>
       {combos.map((c, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-lg bg-muted/30 px-2.5 py-1.5">
-          <span className="w-4 text-right text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-          <Balls numbers={c.numbers} drawn={drawn} size="sm" />
-          <span className="ml-auto">
+        <tr key={i}>
+          <RowHead className="text-center tabular-nums">{i + 1}</RowHead>
+          <Cell left>
+            <Balls numbers={c.numbers} drawn={drawn} size="sm" />
+          </Cell>
+          <Cell className="w-px whitespace-nowrap">
             <ResultBadge c={c} />
-          </span>
-        </div>
+          </Cell>
+        </tr>
       ))}
-    </div>
+    </DataTable>
   );
 }
 
@@ -260,15 +277,20 @@ function RecordSections({ r }: { r: WinspotReviewRound }) {
           }
         >
           {r.ai.label && <p className="truncate text-xs text-muted-foreground">요청 · {r.ai.label}</p>}
-          <Balls numbers={r.ai.numbers} drawn={main} />
-          {r.ai.base && (
-            <div className="flex items-center gap-2 pt-1">
-              <span className="shrink-0 text-xs text-muted-foreground">
-                바꾸기 전 순위 상위{r.ai.base.hitCount !== null ? ` · 적중 ${r.ai.base.hitCount}` : ''}
-              </span>
-              <Balls numbers={r.ai.base.numbers} drawn={main} size="sm" />
-            </div>
-          )}
+          <DataTable head={['구분', '번호', '적중']}>
+            {[
+              { label: 'AI 제안', numbers: r.ai.numbers, hitCount: r.ai.hitCount },
+              ...(r.ai.base ? [{ label: '바꾸기 전 순위 상위', ...r.ai.base }] : []),
+            ].map((x) => (
+              <tr key={x.label}>
+                <RowHead>{x.label}</RowHead>
+                <Cell left>
+                  <Balls numbers={x.numbers} drawn={main} size="sm" />
+                </Cell>
+                <Cell className="w-px whitespace-nowrap tabular-nums">{x.hitCount !== null ? `${x.hitCount}개` : '추첨 전'}</Cell>
+              </tr>
+            ))}
+          </DataTable>
           {r.ai.proposalCount > 1 && (
             <p className="text-xs text-muted-foreground">이 회차 제안 {r.ai.proposalCount}번 중 마지막 제안 기준</p>
           )}
@@ -328,26 +350,30 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
       {groups.map((g) => (
         <section key={g.key} className={cn('space-y-3.5', INDICATOR_CARD)}>
           <IndicatorTitle indicator={g.key} />
-          {g.rows.length === 0 && <p className="text-[13px] text-muted-foreground">이 회차는 저장된 데이터가 없습니다.</p>}
-          <ul className="space-y-2">
-            {g.rows.map((s) => (
-              <li
-                key={s.id}
-                className="grid min-h-6 grid-cols-[40px_1fr_auto] items-center gap-2 text-[13px]"
-                title={`${s.label} ${s.numbers.length}개: ${s.numbers.join(', ')}`}
-              >
-                <b className={cn('font-semibold', s.label === 'HOT' && 'text-rose-300', s.label === 'COOL' && 'text-sky-300')}>{s.label}</b>
-                <span className="flex flex-wrap gap-1.5">
-                  {s.hits.map((n) => (
-                    <Ball key={n} n={n} size="sm" />
-                  ))}
-                </span>
-                <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-                  {s.numbers.length}개 중 <b className="font-semibold text-foreground">{s.hits.length}</b> · 기대 {s.expected}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {g.rows.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">이 회차는 저장된 데이터가 없습니다.</p>
+          ) : (
+            <DataTable head={['구분', '적중 번호', '적중', '기대']} className="[&_td]:px-2 [&_th]:px-2">
+              {g.rows.map((s) => (
+                <tr key={s.id} title={`${s.label} ${s.numbers.length}개: ${s.numbers.join(', ')}`}>
+                  <RowHead className={cn(s.label === 'HOT' && 'text-rose-300', s.label === 'COOL' && 'text-sky-300')}>{s.label}</RowHead>
+                  <Cell left>
+                    <div className="flex min-h-6 flex-wrap items-center gap-1.5">
+                      {s.hits.length > 0 ? (
+                        s.hits.map((n) => <Ball key={n} n={n} size="sm" />)
+                      ) : (
+                        <span className="text-xs text-muted-foreground">없음</span>
+                      )}
+                    </div>
+                  </Cell>
+                  <Cell className="w-px whitespace-nowrap tabular-nums text-muted-foreground">
+                    <b className="font-semibold text-foreground">{s.hits.length}</b>/{s.numbers.length}
+                  </Cell>
+                  <Cell className="w-px whitespace-nowrap tabular-nums text-muted-foreground">{s.expected}</Cell>
+                </tr>
+              ))}
+            </DataTable>
+          )}
         </section>
       ))}
       <section className={cn('space-y-3.5', INDICATOR_CARD)}>
@@ -360,23 +386,25 @@ function IndicatorResults({ data }: { data: NonNullable<WinspotPastRound['indica
             </span>
           }
         />
-        <ol className="grid grid-cols-6 gap-1">
-          {data.oddeven.map((p) => (
-            <li key={p.position} className="flex flex-col items-center gap-1">
-              <span className="text-xs text-muted-foreground">{p.position}자리</span>
-              {(
-                [
-                  [p.oddEven, p.oddEvenHit],
-                  [p.lowHigh, p.lowHighHit],
-                ] as const
-              ).map(([value, hit]) => (
-                <span key={value} title={`${p.position}자리 예측 ${value} ${hit ? '적중' : '빗나감'}`} className={cn(!hit && 'opacity-30 grayscale')}>
-                  <Traits value={value} />
-                </span>
+        <DataTable head={['자리', ...data.oddeven.map((p) => p.position)]} className="[&_td]:px-1 [&_th]:px-2">
+          {(
+            [
+              ['홀짝', 'oddEven', 'oddEvenHit'],
+              ['저고', 'lowHigh', 'lowHighHit'],
+            ] as const
+          ).map(([label, value, hit]) => (
+            <tr key={label}>
+              <RowHead>{label}</RowHead>
+              {data.oddeven.map((p) => (
+                <Cell key={p.position} title={`${p.position}자리 예측 ${p[value]} ${p[hit] ? '적중' : '빗나감'}`}>
+                  <span className={cn('inline-flex', !p[hit] && 'opacity-30 grayscale')}>
+                    <Traits value={p[value]} />
+                  </span>
+                </Cell>
               ))}
-            </li>
+            </tr>
           ))}
-        </ol>
+        </DataTable>
       </section>
     </div>
   );
@@ -507,7 +535,7 @@ export function ReviewView() {
         <Panel title="AI 유력수 평균 적중">
           {ai ? (
             <>
-              <CompareBars
+              <CompareTable
                 max={barMax}
                 rows={[
                   { label: 'AI 제안', value: ai.avgHits, tone: 'bg-primary' },
@@ -525,22 +553,12 @@ export function ReviewView() {
         </Panel>
 
         <Panel title="조합 당첨">
-          <div className="space-y-3">
-            {[
+          <PrizeTable
+            rows={[
               { label: '최종 조합', s: summary.picks },
               { label: '실제 인쇄', s: summary.prints },
-            ].map(({ label, s }) => (
-              <div key={label} className="space-y-1.5">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="font-semibold">{label}</span>
-                  <span className="text-muted-foreground">
-                    {s ? `${s.combos}조합 · 평균 ${s.avgMatch}개 (기대 ${s.expectedMatch})` : '기록 없음'}
-                  </span>
-                </div>
-                <PrizePills prizes={s?.prizes ?? {}} />
-              </div>
-            ))}
-          </div>
+            ]}
+          />
         </Panel>
 
         <Panel title="회차별 AI 적중 흐름">
