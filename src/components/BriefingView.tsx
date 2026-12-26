@@ -718,7 +718,7 @@ export function BriefingView() {
   const [status, setStatus] = useState<WinspotStatus | null>(null);
   const [data, setData] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('briefing');
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('ai');
 
   const loadedAt = useRef(0);
   /** 화면에 보이는 회차. 회차 확인에서 비교한다 */
