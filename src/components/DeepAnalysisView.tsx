@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { notifyUsageChanged } from './UsageBadge';
-import { Ball, BallRow, Cell, Chip, ChoiceButton, CountPicker, DataTable, MAX_COMBOS, MaxPairsPicker, POINT_INPUT_ERROR, POINT_SERVER_ERROR, Panel, PointPicker, RowHead, Traits, parseCount, pointIgnored, pointParams, useMaxPairs, usePointFilter, withMaxPairs } from './analysis/ui';
+import { Ball, BallRow, Cell, Chip, ChoiceButton, CountPicker, DataTable, MAX_COMBOS, MaxPairsPicker, POINT_INPUT_ERROR, POINT_SERVER_ERROR, ZONE_SERVER_ERROR, ZonePicker, Panel, PointPicker, RowHead, Traits, parseCount, pointIgnored, pointParams, useMaxPairs, usePointFilter, useZoneMax, withMaxPairs, zoneIgnored, zoneInputError, zoneParams } from './analysis/ui';
 
 /**
  * 심층 분석
@@ -359,6 +359,7 @@ function ComboMaker({
   const [count, setCount] = useState('10');
   const [point, setPoint] = usePointFilter();
   const [maxPairs, setMaxPairs] = useMaxPairs();
+  const [zones, setZones] = useZoneMax();
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -380,6 +381,8 @@ function ComboMaker({
     if (n === null) return setError(`조합 수는 1~${MAX_COMBOS} 사이로 입력해 주세요.`);
     const range = pointParams(point);
     if (!range) return setError(POINT_INPUT_ERROR);
+    const zoneError = zoneInputError(zones, pool);
+    if (zoneError) return setError(zoneError);
     const conditions = withMaxPairs(
       c.conditions.filter((x) => !off.has(x.kind)).map(({ kind, min, max }) => ({ kind, min, max })),
       maxPairs,
@@ -393,10 +396,12 @@ function ComboMaker({
       positionRules: useRules && hasRules ? (c.position_rules as PositionRule[]) : undefined,
       conditions,
       ...range,
+      ...zoneParams(zones),
     });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     if (pointIgnored(point, r.data.combinations)) return setError(POINT_SERVER_ERROR);
+    if (zoneIgnored(zones, r.data.combinations)) return setError(ZONE_SERVER_ERROR);
     setResult(r.data);
     setChecked(new Set(r.data.combinations.map((_, i) => i)));
   };
@@ -473,12 +478,17 @@ function ComboMaker({
         <MaxPairsPicker value={maxPairs} onChange={setMaxPairs} />
         <span className="text-[13px] text-muted-foreground">이어진 번호 쌍의 개수. 1·2·3은 2쌍, 1·2·3·4·5는 4쌍입니다</span>
       </div>
+      <div className="mt-2.5 flex items-center gap-3">
+        <span className="w-16 text-sm font-medium">번호대</span>
+        <ZonePicker value={zones} onChange={setZones} />
+        <span className="text-[13px] text-muted-foreground">한 조합에 넣을 개수. 1~2면 1개나 2개가 꼭 들어가고, 0이면 넣지 않습니다</span>
+      </div>
 
       <div className="mt-4 flex items-center gap-3 border-t pt-4">
         {!opposite && c.passedCount !== null && c.totalCombinations !== null && (
           <p className="text-sm">
             <b className="font-semibold tabular-nums">{c.passedCount.toLocaleString()}개</b>
-            <span className="text-muted-foreground"> 조합이 위 AI 조건을 모두 통과합니다 (점수·연속번호 제외, 전체 {c.totalCombinations.toLocaleString()}개)</span>
+            <span className="text-muted-foreground"> 조합이 위 AI 조건을 모두 통과합니다 (점수·연속번호·번호대 제외, 전체 {c.totalCombinations.toLocaleString()}개)</span>
           </p>
         )}
         <CountPicker value={count} onChange={setCount} className="ml-auto" />

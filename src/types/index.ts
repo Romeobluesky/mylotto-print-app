@@ -316,6 +316,8 @@ export interface WinspotGenerateRequest {
   /** 점수 범위 (0~100) */
   pointMin?: number;
   pointMax?: number;
+  /** 번호대별 개수 범위 5개 (단·십·이십·삼십·사십번대). null 이면 제한 없음 */
+  zoneRanges?: ({ min: number; max: number } | null)[];
   /** 이월·연번·동끝·전멸·자리별 범위 조건 */
   conditions?: WinspotComboCondition[];
 }

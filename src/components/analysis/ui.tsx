@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { WinspotComboCondition } from '@shared/index';
+import type { WinspotComboCondition, WinspotGenerateRequest } from '@shared/index';
 import { Input } from '@/components/ui/input';
 import { TitleIcon, type TitleIconName } from '@/components/title-icon';
 import { cn } from '@/lib/utils';
@@ -454,6 +454,92 @@ export function MaxPairsPicker({ value, onChange }: { value: number | null; onCh
         <ChoiceButton key={c.label} selected={value === c.max} onClick={() => onChange(c.max)} className="h-7 px-1.5 py-0 text-xs">
           {c.label}
         </ChoiceButton>
+      ))}
+    </div>
+  );
+}
+
+/* ── 번호대별 개수 ── */
+
+/** winspot.kr 과 같은 번호대 구분. 색은 공 색과 같다 */
+const ZONES = [
+  { name: '단번대', short: '단', from: 1, to: 10 },
+  { name: '십번대', short: '십', from: 11, to: 20 },
+  { name: '이십번대', short: '이십', from: 21, to: 30 },
+  { name: '삼십번대', short: '삼십', from: 31, to: 40 },
+  { name: '사십번대', short: '사십', from: 41, to: 45 },
+];
+const ZONE_KEY = 'winspot.combo.zoneMax';
+const ZONE_LIMITS = [0, 1, 2, 3, 4];
+
+/** 번호대마다 최대 개수. 1 이상이면 그 번호대가 1개는 꼭 들어가고, 0 이면 넣지 않는다. null 이면 제한 없음 */
+export type ZoneMax = (number | null)[];
+
+export function useZoneMax(): [ZoneMax, (next: ZoneMax) => void] {
+  const [zones, setZones] = useState<ZoneMax>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(ZONE_KEY) ?? 'null') as unknown;
+      if (Array.isArray(v) && v.length === ZONES.length && v.every((x) => x === null || ZONE_LIMITS.includes(x))) return v as ZoneMax;
+    } catch {
+      /* 저장된 값이 깨졌으면 제한 없음으로 시작한다 */
+    }
+    return ZONES.map(() => null);
+  });
+  const change = (next: ZoneMax) => {
+    setZones(next);
+    localStorage.setItem(ZONE_KEY, JSON.stringify(next));
+  };
+  return [zones, change];
+}
+
+/** 서버에 보낼 값. 모두 제한 없음이면 보내지 않는다 */
+export const zoneParams = (zones: ZoneMax): Pick<WinspotGenerateRequest, 'zoneRanges'> =>
+  zones.some((v) => v !== null) ? { zoneRanges: zones.map((max) => (max === null ? null : { min: Math.min(1, max), max })) } : {};
+
+const zoneCount = (numbers: number[], i: number) => numbers.filter((n) => n >= ZONES[i].from && n <= ZONES[i].to).length;
+
+/** 번호 풀로는 번호대 조건을 맞출 수 없으면 안내 문구 */
+export function zoneInputError(zones: ZoneMax, pool: number[]): string | null {
+  const missing = ZONES.filter((_, i) => zones[i] && zoneCount(pool, i) === 0).map((z) => z.name);
+  if (missing.length > 0) return `고른 번호에 ${missing.join('·')} 번호가 없습니다. 번호를 더 고르거나 그 번호대를 제한 없음으로 바꿔 주세요.`;
+  const sum = zones.reduce<number>((acc, v, i) => acc + Math.min(v ?? 6, zoneCount(pool, i)), 0);
+  return sum < 6 ? `이 번호대 조건으로는 한 조합에 ${sum}개까지만 들어가 6개를 채울 수 없습니다. 개수를 늘려 주세요.` : null;
+}
+
+export const ZONE_SERVER_ERROR = 'WinSpot 서버가 아직 번호대 조건을 지원하지 않아 조합을 만들지 않았습니다. 서버를 업데이트하거나 번호대 제한을 모두 풀고 만들어 주세요.';
+/** 예전 서버는 번호대 조건을 무시하므로, 조건을 벗어난 조합이 왔는지 본다 */
+export const zoneIgnored = (zones: ZoneMax, combos: { numbers: number[] }[]) =>
+  combos.some((c) =>
+    zones.some((max, i) => {
+      const n = zoneCount(c.numbers, i);
+      return max !== null && (n > max || n < Math.min(1, max));
+    }),
+  );
+
+export function ZonePicker({ value, onChange, short = false }: { value: ZoneMax; onChange: (next: ZoneMax) => void; short?: boolean }) {
+  return (
+    <div className={cn('flex', short ? 'gap-0.5' : 'gap-2')} role="group" aria-label="번호대별 개수">
+      {ZONES.map((z, i) => (
+        <label key={z.name} className={cn('flex flex-col gap-1', short ? 'min-w-0 flex-1' : 'w-[84px]')} title={`${z.name} (${z.from}~${z.to})`}>
+          <span className={cn('rounded px-1 text-center text-[11px] font-semibold leading-4', ballClass(z.from))}>{short ? z.short : z.name}</span>
+          <select
+            value={value[i] ?? ''}
+            onChange={(e) => onChange(value.map((v, k) => (k === i ? (e.target.value === '' ? null : Number(e.target.value)) : v)))}
+            aria-label={`${z.name} 개수`}
+            className={cn(
+              'h-7 w-full rounded-md border bg-background text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              short ? 'px-0 tracking-tighter' : 'px-0.5',
+              value[i] === null ? 'border-input text-muted-foreground' : 'border-primary font-semibold',
+            )}
+          >
+            <option value="">{short ? '-' : '제한 없음'}</option>
+            {ZONE_LIMITS.map((n) => (
+              <option key={n} value={n}>
+                {n > 1 ? `1~${n}` : n}
+              </option>
+            ))}
+          </select>
+        </label>
       ))}
     </div>
   );

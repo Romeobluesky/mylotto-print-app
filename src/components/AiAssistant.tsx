@@ -24,7 +24,7 @@ import { ConversationSidebar } from './ConversationSidebar';
 import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
 import { FOCUS_CLASS, useNumberFocus } from './analysis/number-focus';
-import { Ball, Cell, Chip, ChoiceButton, CountPicker, HelpTip, MAX_COMBOS, MaxPairsPicker, POINT_INPUT_ERROR, POINT_SERVER_ERROR, PointPicker, RowHead, Traits, ballClass, parseCount, pointIgnored, pointParams, useMaxPairs, usePointFilter, withMaxPairs } from './analysis/ui';
+import { Ball, Cell, Chip, ChoiceButton, CountPicker, HelpTip, MAX_COMBOS, MaxPairsPicker, POINT_INPUT_ERROR, POINT_SERVER_ERROR, ZONE_SERVER_ERROR, ZonePicker, PointPicker, RowHead, Traits, ballClass, parseCount, pointIgnored, pointParams, useMaxPairs, usePointFilter, useZoneMax, withMaxPairs, zoneIgnored, zoneInputError, zoneParams } from './analysis/ui';
 
 /**
  * AI 분석 비서 화면 (2단계)
@@ -253,6 +253,7 @@ export function AiAssistant({
   const [ruleMode, setRuleMode] = useState<RuleMode>('oddeven');
   const [point, setPoint] = usePointFilter();
   const [maxPairs, setMaxPairs] = useMaxPairs();
+  const [zones, setZones] = useZoneMax();
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
   const [result, setResult] = useState<WinspotGenerateResult | null>(null);
@@ -500,11 +501,14 @@ export function AiAssistant({
     if (n === null) return setGenError(`조합 수는 1~${MAX_COMBOS} 사이로 입력해 주세요.`);
     const range = pointParams(point);
     if (!range) return setGenError(POINT_INPUT_ERROR);
+    const zoneError = zoneInputError(zones, pool);
+    if (zoneError) return setGenError(zoneError);
     setGenerating(true);
-    const r = await ipc.winspotGenerate({ pool, fixed, count: n, positionRules: rulesFor(ruleMode, oddeven), conditions: withMaxPairs([], maxPairs) ?? [], ...range });
+    const r = await ipc.winspotGenerate({ pool, fixed, count: n, positionRules: rulesFor(ruleMode, oddeven), conditions: withMaxPairs([], maxPairs) ?? [], ...zoneParams(zones), ...range });
     setGenerating(false);
     if (!r.ok) setGenError(r.error);
     else if (pointIgnored(point, r.data.combinations)) setGenError(POINT_SERVER_ERROR);
+    else if (zoneIgnored(zones, r.data.combinations)) setGenError(ZONE_SERVER_ERROR);
     else showResult(r.data);
   };
 
@@ -838,8 +842,9 @@ export function AiAssistant({
               <p>조합 수는 1~{MAX_COMBOS} 사이로 직접 넣거나 버튼으로 고릅니다.</p>
               <p>점수는 winspot.kr 당첨번호리스트의 점수와 같은 방식으로 계산합니다. 1·2·3·4·5처럼 한쪽으로 몰린 조합은 대부분 점수가 낮습니다.</p>
               <p>연속번호는 이어진 번호 쌍을 셉니다. 1·2·3은 2쌍, 1·2·3·4·5는 4쌍입니다.</p>
+              <p>번호대는 한 조합에 넣을 개수입니다. 1~2를 고르면 1개나 2개가 꼭 들어가고, 0을 고르면 그 번호대를 넣지 않습니다. -는 제한 없음입니다.</p>
               <p>홀짝추세를 쓰면 아래 자리별 패턴에 맞는 조합만 만듭니다. 흐린 줄은 적용하지 않는 패턴입니다.</p>
-              <p>고른 번호가 6개보다 적으면 누를 때마다 반자동 조합을 1개씩 더하고, 조합 수·점수·연속번호·홀짝추세는 쓰지 않습니다.</p>
+              <p>고른 번호가 6개보다 적으면 누를 때마다 반자동 조합을 1개씩 더하고, 조합 수·점수·연속번호·번호대·홀짝추세는 쓰지 않습니다.</p>
             </HelpTip>
           </div>
           <div className="overflow-hidden rounded-lg border">
@@ -866,6 +871,15 @@ export function AiAssistant({
                   <RowHead className="py-1.5">연속번호</RowHead>
                   <Cell left colSpan={6} className="px-2 py-1.5">
                     <MaxPairsPicker value={maxPairs} onChange={setMaxPairs} />
+                  </Cell>
+                </tr>
+                <tr>
+                  <RowHead className="py-1.5">
+                    번호대
+                    <span className="block text-[11px] font-normal text-muted-foreground">(개수)</span>
+                  </RowHead>
+                  <Cell left colSpan={6} className="px-1 py-1.5">
+                    <ZonePicker short value={zones} onChange={setZones} />
                   </Cell>
                 </tr>
                 <tr>
@@ -959,7 +973,7 @@ export function AiAssistant({
             )}
             {result.combinations.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">
-                조건을 통과한 조합이 없습니다. 점수·연속번호·홀짝추세를 완화하거나 풀을 늘려 보세요.
+                조건을 통과한 조합이 없습니다. 점수·연속번호·번호대·홀짝추세를 완화하거나 풀을 늘려 보세요.
               </p>
             ) : (
               <div
