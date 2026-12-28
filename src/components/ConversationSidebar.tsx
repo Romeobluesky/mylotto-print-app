@@ -84,7 +84,10 @@ export function ConversationSidebar({
                 className="block w-full rounded-lg py-2 pl-2.5 pr-9 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 <span className={cn('line-clamp-2 text-[13px] leading-snug', current && 'font-semibold')}>{c.title}</span>
-                <span className="mt-0.5 block truncate text-[11px] tabular-nums text-muted-foreground">{formatTime(c.updatedAt)}</span>
+                <span className="mt-0.5 block truncate text-[11px] tabular-nums text-muted-foreground">
+                  {c.inning !== undefined && <span className="font-semibold text-foreground/80">{c.inning}회 · </span>}
+                  {formatTime(c.updatedAt)}
+                </span>
               </button>
               <button
                 type="button"

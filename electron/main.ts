@@ -473,6 +473,12 @@ function registerIpc() {
     return apiPost('/api/app/review/picks', req);
   });
 
+  // 고른 조합을 winspot.kr 예상번호리스트에 저장
+  ipcMain.handle('winspot:save-my-numbers', async (_event, req: unknown) => {
+    if (!req || typeof req !== 'object') return { ok: false, error: '요청 형식이 올바르지 않습니다.' };
+    return apiPost('/api/app/my-numbers', req);
+  });
+
   ipcMain.handle('ai:chat', async (event, requestId: unknown, message: unknown, conversationId: unknown) => {
     if (typeof requestId !== 'string' || typeof message !== 'string') return;
     const sender = event.sender;

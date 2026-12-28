@@ -261,6 +261,7 @@ export function AiAssistant({
   const [addedMsg, setAddedMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [savingWeb, setSavingWeb] = useState(false);
 
   const [usage, setUsage] = useState<WinspotUsage | null>(null);
   const loadUsage = useCallback(async () => {
@@ -530,8 +531,9 @@ export function AiAssistant({
     // 복기용 기록: 실패해도 인쇄 목록 추가는 이미 끝났으므로 안내만 한다
     // 회차는 서버가 정한다(다음 추첨 회차). 화면의 회차는 잠시 늦을 수 있다
     // 반자동 조합은 번호판을 바꿔 가며 모을 수 있으므로, 조합에 쓴 번호를 모두 풀에 넣는다
-    const usedPool = [...new Set([...pool, ...groups.flat()])].sort((a, b) => a - b);
-    const rec = await ipc.winspotRecordPicks({ inning: null, label: pickNote || null, pool: usedPool, combos: groups });
+    // 조건 세트로 만든 조합은 번호판과 관계가 없다
+    const usedPool = [...new Set([...(result.setName ? [] : pool), ...groups.flat()])].sort((a, b) => a - b);
+    const rec = await ipc.winspotRecordPicks({ inning: null, label: result.setName ? `조건 세트 ${result.setName}` : pickNote || null, pool: usedPool, combos: groups });
     setAddedMsg(
       printListMessage(groups.length, added) +
         (rec.ok ? ` (${rec.data.inning}회 복기 기록에 저장)` : ` 복기 기록 저장은 실패했습니다: ${rec.error}`),
@@ -549,6 +551,30 @@ export function AiAssistant({
     setSaving(false);
     if (r.status === 'saved') setAddedMsg(`${groups.length}개 조합을 ${r.fileName} 파일로 저장했습니다.`);
     else if (r.status === 'error') setSaveError(r.error);
+  };
+
+  /** 웹 예상번호리스트는 번호 6개가 모두 있는 조합만 받는다 */
+  const webGroups = result ? result.combinations.filter((c, i) => checked.has(i) && c.numbers.length === 6).map((c) => c.numbers) : [];
+  const saveToWeb = async () => {
+    if (!result || webGroups.length === 0) return;
+    const semiAuto = checked.size - webGroups.length;
+    setAddedMsg('');
+    setSaveError('');
+    setSavingWeb(true);
+    // 회차가 바뀌기 전에 만든 조합은 인쇄 목록과 같이 지금 회차로 저장한다
+    const r = await ipc.winspotSaveMyNumbers({
+      inning: resultFrom === null && result.inning > 0 ? result.inning : null,
+      group: result.setName ?? null,
+      combos: webGroups,
+    });
+    setSavingWeb(false);
+    if (!r.ok) return setSaveError(`예상번호리스트에 저장하지 못했습니다. ${r.error}`);
+    const { inning: savedInning, group, saved, skipped } = r.data;
+    setAddedMsg(
+      (saved > 0 ? `${savedInning}회 예상번호리스트에 ${saved}개를 저장했습니다. (그룹: ${group})` : `${savedInning}회 예상번호리스트에 새로 저장한 조합이 없습니다.`) +
+        (skipped > 0 ? ` 이미 있는 ${skipped}개는 건너뛰었습니다.` : '') +
+        (semiAuto > 0 ? ` 반자동 ${semiAuto}개는 저장할 수 없어 뺐습니다.` : ''),
+    );
   };
 
   const busy = !!activeRequest;
@@ -951,7 +977,7 @@ export function AiAssistant({
               </h3>
               <span className="text-xs text-muted-foreground">
                 {result.totalCombinations > 0 &&
-                  `${result.totalCombinations.toLocaleString()}개 중 ${result.passedCount.toLocaleString()}개 통과`}
+                  `${result.sampled ? '무작위 ' : ''}${result.totalCombinations.toLocaleString()}개 중 ${result.passedCount.toLocaleString()}개 통과`}
                 {checked.size > 0 && (
                   <span className="ml-1">
                     <CopyButton
@@ -966,6 +992,11 @@ export function AiAssistant({
                 )}
               </span>
             </div>
+            {result.setName && (
+              <p className="text-xs text-muted-foreground">
+                조건 세트 <b className="text-foreground">{result.setName}</b> · {result.inning}회
+              </p>
+            )}
             {resultFrom !== null && (
               <StaleNote>
                 {resultFrom}회 때 만든 조합입니다. 지금 추가하면 {inning}회 조합으로 기록됩니다.
@@ -1041,6 +1072,19 @@ export function AiAssistant({
                   조합 지우기
                 </Button>
               </div>
+            )}
+            {result.combinations.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 w-full gap-1 px-2"
+                onClick={() => void saveToWeb()}
+                disabled={webGroups.length === 0 || savingWeb}
+                title="고른 조합을 winspot.kr 예상번호리스트에 저장"
+              >
+                {savingWeb && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                예상번호리스트에 저장 ({webGroups.length})
+              </Button>
             )}
             {addedMsg && <p className="text-[13px] text-emerald-300">{addedMsg}</p>}
             {saveError && <p className="text-[13px] text-destructive">{saveError}</p>}

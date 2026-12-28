@@ -13,6 +13,8 @@ import type {
   WinspotResult,
   WinspotStatus,
   WinspotPickRequest,
+  WinspotSaveNumbersRequest,
+  WinspotSaveNumbersResult,
   WinspotBriefingResponse,
   WinspotDeepResponse,
   PrintListRequest,
@@ -73,6 +75,8 @@ const api: ApiBridge = {
     ipcRenderer.invoke('winspot:record-prints', combos) as Promise<WinspotResult<{ inning: number; count: number }>>,
   winspotRecordPicks: (req: WinspotPickRequest) =>
     ipcRenderer.invoke('winspot:record-picks', req) as Promise<WinspotResult<{ id: number; inning: number }>>,
+  winspotSaveMyNumbers: (req: WinspotSaveNumbersRequest) =>
+    ipcRenderer.invoke('winspot:save-my-numbers', req) as Promise<WinspotResult<WinspotSaveNumbersResult>>,
   aiChat: (requestId: string, message: string, conversationId: string | null) =>
     ipcRenderer.invoke('ai:chat', requestId, message, conversationId) as Promise<void>,
   aiCancel: (requestId: string) => ipcRenderer.invoke('ai:cancel', requestId) as Promise<void>,

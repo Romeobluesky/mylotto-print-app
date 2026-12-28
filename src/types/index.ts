@@ -134,6 +134,8 @@ export interface ApiBridge {
   winspotRecordPrints: (combos: number[][]) => Promise<WinspotResult<{ inning: number; count: number }>>;
   /** 인쇄 목록에 넣은 최종 조합을 복기용으로 기록 */
   winspotRecordPicks: (req: WinspotPickRequest) => Promise<WinspotResult<{ id: number; inning: number }>>;
+  /** 고른 조합을 winspot.kr 예상번호리스트에 저장 */
+  winspotSaveMyNumbers: (req: WinspotSaveNumbersRequest) => Promise<WinspotResult<WinspotSaveNumbersResult>>;
   /** AI 대화 한 턴 시작. 이벤트는 onAiEvent 로 requestId 와 함께 온다 */
   aiChat: (requestId: string, message: string, conversationId: string | null) => Promise<void>;
   aiCancel: (requestId: string) => Promise<void>;
@@ -257,6 +259,10 @@ export interface WinspotGeneratedCombo {
 
 export interface WinspotGenerateResult {
   inning: number;
+  /** 예상번호생성 조건 세트로 만들었으면 그 세트 이름 */
+  setName?: string;
+  /** true 면 totalCombinations 는 전체가 아니라 무작위로 뽑아 검사한 수 */
+  sampled?: boolean;
   poolSize: number;
   totalCombinations: number;
   passedCount: number;
@@ -290,6 +296,8 @@ export interface WinspotConversationSummary {
   title: string;
   /** 마지막으로 대화한 시각 (ms) */
   updatedAt: number;
+  /** 마지막으로 대화한 때의 추첨 회차. 예전 서버면 없다 */
+  inning?: number;
 }
 
 export interface WinspotConversationList {
@@ -329,6 +337,22 @@ export interface WinspotComboCondition {
 }
 
 /* ── WinSpot 복기 (3단계) ── */
+
+export interface WinspotSaveNumbersRequest {
+  /** null 이면 다음 추첨 회차 */
+  inning: number | null;
+  /** 그룹명. null 이면 서버 기본값(Lotto Studio) */
+  group: string | null;
+  combos: number[][];
+}
+
+export interface WinspotSaveNumbersResult {
+  inning: number;
+  group: string;
+  saved: number;
+  /** 그 회차에 이미 있어 건너뛴 수 */
+  skipped: number;
+}
 
 export interface WinspotPickRequest {
   inning: number | null;

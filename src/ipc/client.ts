@@ -12,6 +12,8 @@ import type {
   WinspotResult,
   WinspotStatus,
   WinspotPickRequest,
+  WinspotSaveNumbersRequest,
+  WinspotSaveNumbersResult,
   WinspotBriefingResponse,
   WinspotDeepResponse,
   PrintListRequest,
@@ -61,6 +63,8 @@ export const ipc = {
     bridge().winspotRecordPrints(combos),
   winspotRecordPicks: (req: WinspotPickRequest): Promise<WinspotResult<{ id: number; inning: number }>> =>
     bridge().winspotRecordPicks(req),
+  winspotSaveMyNumbers: (req: WinspotSaveNumbersRequest): Promise<WinspotResult<WinspotSaveNumbersResult>> =>
+    bridge().winspotSaveMyNumbers(req),
   aiChat: (requestId: string, message: string, conversationId: string | null): Promise<void> =>
     bridge().aiChat(requestId, message, conversationId),
   aiCancel: (requestId: string): Promise<void> => bridge().aiCancel(requestId),
