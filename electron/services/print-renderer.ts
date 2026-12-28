@@ -174,7 +174,7 @@ function wrapDocument(pagesHtml: string, portraitH: number): string {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>WinSpot OMR Print</title>
+<title>WinSpot Lotto Studio Print</title>
 <style>
   @page {
     size: ${PORTRAIT_W}mm ${portraitH}mm;

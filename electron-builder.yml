@@ -1,5 +1,6 @@
+# appId 와 package.json 의 name 은 이름을 바꾼 뒤에도 유지한다 (바꾸면 기존 설치에 덮어쓰기가 안 되고, 설정·로그인 폴더가 달라진다)
 appId: com.winspot.omr-marker
-productName: WinSpot OMR Marker
+productName: WinSpot Lotto Studio
 copyright: Copyright (c) 2026 WinSpot
 asar: true
 directories:
@@ -28,5 +29,5 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: WinSpot OMR Marker
+  shortcutName: WinSpot Lotto Studio
   uninstallDisplayName: ${productName}

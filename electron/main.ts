@@ -36,7 +36,7 @@ let printListReady = false;
 
 const PRELOAD_PATH = join(__dirname, '../preload/preload.js');
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html');
-const APP_TITLE = `WinSpot OMR Marker v${app.getVersion()}`;
+const APP_TITLE = `WinSpot Lotto Studio v${app.getVersion()}`;
 const BRIEFING_TITLE = `${APP_TITLE} — WinSpot 분석`;
 // dev: 프로젝트 루트의 resources/icon.ico (__dirname = out/main/)
 // packaged: electron-builder `extraResources`로 app.asar 옆 resources/ 디렉토리에 위치
@@ -143,7 +143,7 @@ function createSettingsWindow() {
     fullscreenable: false,
     parent: mainWindow ?? undefined,
     modal: false,
-    title: 'WinSpot OMR Marker — 인쇄 설정',
+    title: 'WinSpot Lotto Studio — 인쇄 설정',
     icon: ICON_PATH,
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
@@ -184,7 +184,7 @@ function createManualInputWindow() {
     fullscreenable: false,
     parent: mainWindow ?? undefined,
     modal: false,
-    title: 'WinSpot OMR Marker — 수동입력',
+    title: 'WinSpot Lotto Studio — 수동입력',
     icon: ICON_PATH,
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
