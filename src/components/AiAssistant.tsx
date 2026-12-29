@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { ipc } from '@/ipc/client';
 import { cn, printListMessage } from '@/lib/utils';
 import { ConversationSidebar } from './ConversationSidebar';
+import { RichText } from './RichText';
 import { ScrollRing } from './ScrollRing';
 import { notifyUsageChanged } from './UsageBadge';
 import { FOCUS_CLASS, useNumberFocus } from './analysis/number-focus';
@@ -54,30 +55,6 @@ const QUICK_PROMPTS = [
 const SIDEBAR_KEY = 'ai.sidebar';
 
 const uid = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-
-/* 아주 단순한 마크다운: **굵게**, 줄머리 '- ' 목록 */
-function RichText({ text }: { text: string }) {
-  return (
-    <div className="space-y-1 whitespace-pre-wrap break-words text-sm leading-relaxed">
-      {text.split('\n').map((line, i) => {
-        const bullet = /^\s*[-•]\s+/.test(line);
-        const body = line.replace(/^\s*[-•]\s+/, '');
-        const parts = body.split(/(\*\*[^*]+\*\*)/g).map((p, j) =>
-          p.startsWith('**') && p.endsWith('**') ? <b key={j}>{p.slice(2, -2)}</b> : <span key={j}>{p}</span>,
-        );
-        if (line.trim() === '') return <div key={i} className="h-1" />;
-        return bullet ? (
-          <div key={i} className="flex gap-1.5 pl-1">
-            <span className="text-muted-foreground">•</span>
-            <span>{parts}</span>
-          </div>
-        ) : (
-          <div key={i}>{parts}</div>
-        );
-      })}
-    </div>
-  );
-}
 
 function rulesFor(mode: RuleMode, oddeven: WinspotOddEven | null): PositionRule[] | undefined {
   if (mode === 'off' || !oddeven) return undefined;
